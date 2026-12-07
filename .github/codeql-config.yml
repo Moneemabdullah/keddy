@@ -1,0 +1,13 @@
+name: "CodeQL config"
+
+paths:
+  - extension/
+  - src/
+
+paths-ignore:
+  - node_modules/
+  - dist/
+  - extension/dist/
+
+queries:
+  - uses: javascript/
