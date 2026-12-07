@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+extension/dist/
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+.env.production
+*.env
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor and IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Test and coverage
+coverage/
+.nyc_output/
+
+# Temporary build and test artifacts
+.tmp/
+.temp/
+*.tmp
+
+# IDE-specific
+*.code-workspace
+
+# Package manager locks for pnpm (root lockfile is committed; extension uses root)
+# Note: pnpm-lock.yaml is committed at root

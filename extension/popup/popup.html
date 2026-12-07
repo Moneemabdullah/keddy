@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Keddy</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup">
+      <header class="header">
+        <div class="brand">
+          <img src="../assets/keddy-logo.svg" alt="Keddy" class="logo" />
+          <span class="brand-name">Keddy</span>
+        </div>
+        <div class="status-indicator">
+          <span class="status-dot"></span>
+          <span class="status-text" id="statusText">Stopped</span>
+        </div>
+      </header>
+
+      <button id="startStopBtn" class="btn-primary">
+        <span id="btnIcon">⏻</span>
+        <span id="btnLabel">Start</span>
+      </button>
+
+      <div class="status-badge" id="statusBadge">
+        <span class="badge-dot"></span>
+        <span id="badgeText">Noise cancellation is OFF</span>
+      </div>
+
+      <div class="mic-section">
+        <label class="mic-label">
+          <span class="mic-icon">🎤</span>
+          Microphone
+        </label>
+        <select id="deviceSelect" class="device-select">
+          <option value="">Default microphone</option>
+        </select>
+      </div>
+
+      <div class="monitor-section">
+        <label class="monitor-label" for="monitorToggle">
+          <span class="monitor-icon">🔊</span>
+          Monitor
+        </label>
+        <input type="checkbox" id="monitorToggle" class="monitor-toggle" disabled />
+        <span class="monitor-hint">Use headphones</span>
+      </div>
+
+      <div class="meters">
+        <div class="meter-card">
+          <div class="meter-header">
+            <span class="meter-title">Raw Input</span>
+            <span class="meter-value" id="rawValue">0%</span>
+          </div>
+          <div class="meter-track">
+            <div id="rawBar" class="meter-fill meter-fill-raw"></div>
+          </div>
+        </div>
+        <div class="meter-card">
+          <div class="meter-header">
+            <span class="meter-title">Processed Output</span>
+            <span class="meter-value" id="cleanValue">0%</span>
+          </div>
+          <div class="meter-track">
+            <div id="cleanBar" class="meter-fill meter-fill-clean"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="message" id="message" role="status"></div>
+
+      <footer class="footer">
+        <span class="privacy-text">Keddy never stores, uploads, or shares your audio.</span>
+        <a href="options/options.html" class="settings-link">⚙ Settings</a>
+      </footer>
+    </div>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

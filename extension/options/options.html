@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Keddy — Settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="options-page">
+      <header class="options-header">
+        <div class="brand">
+          <img src="../assets/keddy-logo.svg" alt="Keddy" class="logo" />
+          <span class="brand-name">Keddy</span>
+        </div>
+        <a href="../popup/popup.html" class="back-to-popup">← Back to Keddy</a>
+      </header>
+
+      <nav class="settings-nav">
+        <button class="nav-item active" data-section="general">🏠 General</button>
+        <button class="nav-item" data-section="audio">🎤 Audio</button>
+        <button class="nav-item" data-section="appearance">🎨 Appearance</button>
+        <button class="nav-item" data-section="about">ℹ About</button>
+      </nav>
+
+      <section id="section-general" class="settings-section active">
+        <div class="section-title">General</div>
+        <div class="setting-item">
+          <label class="setting-label">Default Microphone</label>
+          <select id="settingDefaultDevice" class="setting-select">
+            <option value="">Default microphone</option>
+          </select>
+        </div>
+        <div class="setting-item">
+          <label class="setting-label">
+            <input type="checkbox" id="settingStartOnStart" />
+            Start Keddy when browser starts
+          </label>
+        </div>
+        <div class="setting-item">
+          <label class="setting-label">
+            <input type="checkbox" id="settingMonitorByDefault" />
+            Enable monitoring by default
+          </label>
+        </div>
+      </section>
+
+      <section id="section-audio" class="settings-section">
+        <div class="section-title">Audio</div>
+        <div class="setting-item">
+          <label class="setting-label">Sample Rate</label>
+          <p class="setting-note">48 kHz (required by RNNoise)</p>
+        </div>
+        <div class="setting-item">
+          <label class="setting-label">Processing Mode</label>
+          <p class="setting-note">Real-time RNNoise noise suppression</p>
+        </div>
+      </section>
+
+      <section id="section-appearance" class="settings-section">
+        <div class="section-title">Appearance</div>
+        <div class="setting-item">
+          <label class="setting-label">Theme</label>
+          <div class="theme-options">
+            <button class="theme-btn active" data-theme="light">Light</button>
+            <button class="theme-btn" data-theme="dark">Dark</button>
+            <button class="theme-btn" data-theme="auto">Auto</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="section-about" class="settings-section">
+        <div class="section-title">About</div>
+        <div class="about-card">
+          <div class="about-brand">
+            <img src="../assets/keddy-logo.svg" alt="Keddy" class="about-logo" />
+            <div>
+              <div class="about-name">Keddy</div>
+              <div class="about-tagline">Your voice. Without the noise.</div>
+            </div>
+          </div>
+          <div class="about-divider"></div>
+          <div class="about-version">Version 1.0.0</div>
+          <div class="about-privacy">Keddy never stores, uploads, or shares your audio.</div>
+        </div>
+      </section>
+
+      <footer class="options-footer">
+        <span class="saved-indicator" id="savedIndicator">Settings saved automatically</span>
+      </footer>
+    </div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

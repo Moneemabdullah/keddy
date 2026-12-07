@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="keddyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#987CF6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#6D5EF6;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <!-- Bear head -->
+  <circle cx="64" cy="52" r="34" fill="url(#keddyGrad)" />
+  <!-- Ears -->
+  <circle cx="40" cy="28" r="14" fill="url(#keddyGrad)" />
+  <circle cx="88" cy="28" r="14" fill="url(#keddyGrad)" />
+  <!-- Inner ears -->
+  <circle cx="40" cy="28" r="7" fill="#FFB6D5" opacity="0.6" />
+  <circle cx="88" cy="28" r="7" fill="#FFB6D5" opacity="0.6" />
+  <!-- Face -->
+  <ellipse cx="64" cy="62" rx="16" ry="14" fill="#FDE6B3" />
+  <!-- Eyes -->
+  <circle cx="54" cy="58" r="3" fill="#2D2D44" />
+  <circle cx="74" cy="58" r="3" fill="#2D2D44" />
+  <!-- Nose -->
+  <circle cx="64" cy="66" r="4" fill="#2D2D44" />
+  <!-- Smile -->
+  <path d="M 56 72 Q 64 78 72 72" stroke="#2D2D44" stroke-width="3" fill="none" stroke-linecap="round" />
+  <!-- Cheeks -->
+  <circle cx="50" cy="66" r="4" fill="#FFB6D5" opacity="0.6" />
+  <circle cx="78" cy="66" r="4" fill="#FFB6D5" opacity="0.6" />
+  <!-- Headphones -->
+  <path d="M 30 42 Q 30 30 44 30 Q 50 30 50 42" stroke="#987CF6" stroke-width="6" fill="none" stroke-linecap="round" />
+  <path d="M 98 42 Q 98 30 84 30 Q 78 30 78 42" stroke="#987CF6" stroke-width="6" fill="none" stroke-linecap="round" />
+  <path d="M 44 30 Q 64 22 84 30" stroke="#987CF6" stroke-width="6" fill="none" stroke-linecap="round" />
+  <!-- Heart -->
+  <path d="M 100 14 Q 104 10 108 14 Q 112 18 108 22 Q 104 18 100 14" fill="#FFB6D5" />
+</svg>
