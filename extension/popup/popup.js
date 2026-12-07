@@ -1,0 +1,172 @@
+import {
+  MessageType,
+} from '../shared/messages.js';
+
+const startStopBtn = document.querySelector('#startStopBtn');
+const btnIcon = document.querySelector('#btnIcon');
+const btnLabel = document.querySelector('#btnLabel');
+const statusText = document.querySelector('#statusText');
+const statusBadge = document.querySelector('#statusBadge');
+const badgeDot = document.querySelector('#badge-dot');
+const badgeText = document.querySelector('#badgeText');
+const deviceSelect = document.querySelector('#deviceSelect');
+const monitorToggle = document.querySelector('#monitorToggle');
+const monitorHint = document.querySelector('.monitor-hint');
+const rawBar = document.querySelector('#rawBar');
+const cleanBar = document.querySelector('#cleanBar');
+const rawValue = document.querySelector('#rawValue');
+const cleanValue = document.querySelector('#cleanValue');
+const messageEl = document.querySelector('#message');
+
+let isRunning = false;
+let meterAnimationFrame = 0;
+
+function setMessage(text, type = 'info') {
+  messageEl.textContent = text;
+  messageEl.className = `message ${type}`;
+}
+
+function setStatus(running) {
+  isRunning = running;
+  if (running) {
+    startStopBtn.classList.add('active');
+    btnIcon.textContent = '⏹';
+    btnLabel.textContent = 'Stop';
+    statusText.textContent = 'Active';
+    statusBadge.classList.add('active');
+    badgeText.textContent = 'Noise cancellation is ON';
+    monitorToggle.disabled = false;
+    if (monitorHint) monitorHint.style.opacity = '1';
+  } else {
+    startStopBtn.classList.remove('active');
+    btnIcon.textContent = '⏻';
+    btnLabel.textContent = 'Start';
+    statusText.textContent = 'Stopped';
+    statusBadge.classList.remove('active');
+    badgeText.textContent = 'Noise cancellation is OFF';
+    monitorToggle.disabled = true;
+    monitorToggle.checked = false;
+    if (monitorHint) monitorHint.style.opacity = '0.5';
+  }
+  updateMetersDisplay(0, 0);
+}
+
+function updateMetersDisplay(raw, clean) {
+  if (rawBar) rawBar.style.width = `${raw}%`;
+  if (cleanBar) cleanBar.style.width = `${clean}%`;
+  if (rawValue) rawValue.textContent = `${raw}%`;
+  if (cleanValue) cleanValue.textContent = `${clean}%`;
+}
+
+async function loadDevices() {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: MessageType.GET_DEVICES });
+    if (response.status === 'ok' && response.devices) {
+      const selected = deviceSelect.value;
+      deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+      response.devices.forEach((dev) => {
+        const option = document.createElement('option');
+        option.value = dev.deviceId;
+        option.textContent = dev.label;
+        deviceSelect.append(option);
+      });
+      deviceSelect.value = selected || '';
+    }
+  } catch (error) {
+    console.error('Failed to load devices:', error);
+  }
+}
+
+async function handleStartStop() {
+  if (isRunning) {
+    const response = await chrome.runtime.sendMessage({ type: MessageType.STOP });
+    if (response.status === 'stopped') {
+      setStatus(false);
+      setMessage('Stopped. Microphone and audio resources released.', 'info');
+    }
+  } else {
+    const deviceId = deviceSelect.value || undefined;
+    startStopBtn.disabled = true;
+    setMessage('Starting Keddy…', 'info');
+    const response = await chrome.runtime.sendMessage({
+      type: MessageType.START,
+      deviceId,
+    });
+    startStopBtn.disabled = false;
+    if (response.status === 'started') {
+      setStatus(true);
+      setMessage('Keddy is keeping you clear. 🐻', 'success');
+    } else {
+      setMessage(response.error || 'Could not start Keddy.', 'error');
+    }
+  }
+}
+
+async function handleMonitorChange() {
+  const enabled = monitorToggle.checked;
+  const response = await chrome.runtime.sendMessage({
+    type: MessageType.TOGGLE_MONITOR,
+    enabled,
+  });
+  if (response.status !== 'ok') {
+    monitorToggle.checked = !enabled;
+    setMessage(response.error || 'Could not toggle monitoring.', 'error');
+  } else {
+    setMessage(
+      enabled ? 'Monitoring processed audio. Headphones recommended.' : 'Monitoring muted.',
+      'info'
+    );
+  }
+}
+
+async function handleDeviceChange() {
+  if (isRunning) {
+    const response = await chrome.runtime.sendMessage({ type: MessageType.STOP });
+    setStatus(false);
+    setMessage('Microphone changed. Click Start to use the new device.', 'info');
+  }
+}
+
+function onStateUpdate(data) {
+  if (data.running !== undefined) {
+    setStatus(data.running);
+  }
+  if (data.raw !== undefined && data.clean !== undefined) {
+    updateMetersDisplay(data.raw, data.clean);
+  }
+}
+
+function startMeterPolling() {
+  cancelAnimationFrame(meterAnimationFrame);
+  function poll() {
+    if (isRunning) {
+      meterAnimationFrame = requestAnimationFrame(poll);
+    }
+  }
+  meterAnimationFrame = requestAnimationFrame(poll);
+}
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === MessageType.STATE_UPDATE) {
+    onStateUpdate(message);
+  }
+  if (message.type === MessageType.ERROR) {
+    setMessage(message.message, 'error');
+    if (isRunning) setStatus(false);
+  }
+});
+
+startStopBtn.addEventListener('click', handleStartStop);
+monitorToggle.addEventListener('change', handleMonitorChange);
+deviceSelect.addEventListener('change', handleDeviceChange);
+
+// Load devices on open
+loadDevices().catch(() => {});
+
+// Get current state
+chrome.runtime.sendMessage({ type: MessageType.GET_STATE }).then((response) => {
+  if (response && response.status === 'running') {
+    setStatus(true);
+    startMeterPolling();
+  }
+});
