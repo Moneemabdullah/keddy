@@ -1,9 +1,11 @@
 import {
   MessageType,
+  Target,
 } from '../shared/messages.js';
 import {
   STORAGE_KEYS,
   DEFAULT_SETTINGS,
+  SUPPORTED_ORIGINS,
 } from '../shared/constants.js';
 
 let offscreenPort = null;
@@ -13,6 +15,13 @@ let currentDeviceId = null;
 let portReadyPromise = null;
 let portReadyResolve = null;
 
+// Tab coordination: tabId -> { origin, integrationActive, sessionId }
+const tabStates = new Map();
+
+// Set of tabs where Keddy website integration is active
+const integrationTabs = new Set();
+
+// Offscreen document management (standalone mode)
 async function ensureOffscreenDocument() {
   const existing = await chrome.offscreen.hasDocument();
   if (existing) {
@@ -72,6 +81,82 @@ async function sendToOffscreen(message) {
   offscreenPort.postMessage(message);
 }
 
+// Integration mode: coordinate between content script and offscreen document
+async function handleIntegrationStart(message) {
+  const { sessionId, origin, tabId, frameId } = message;
+
+  // Validate origin is supported
+  if (!SUPPORTED_ORIGINS.some((o) => origin.startsWith(o) || origin === o)) {
+    return { status: 'error', error: 'Origin not supported for integration' };
+  }
+
+  // Track tab state
+  tabStates.set(tabId, {
+    origin,
+    integrationActive: true,
+    sessionId,
+    frameId,
+  });
+  integrationTabs.add(tabId);
+
+  // Notify content script that integration is active
+  notifyContentScript(tabId, {
+    type: MessageType.TAB_ACTIVATED,
+    sessionId,
+    origin,
+  });
+
+  // Ensure offscreen document is available for standalone processing if needed
+  if (!isProcessing) {
+    try {
+      await ensureOffscreenDocument();
+      await waitForPort();
+    } catch (e) {
+      // Offscreen may fail; integration mode uses content script's own context
+      console.warn('[Keddy] Offscreen unavailable for integration tab:', e.message);
+    }
+  }
+
+  return { status: 'started', sessionId };
+}
+
+async function handleIntegrationStop(message) {
+  const { sessionId, tabId } = message;
+
+  // Clear tab state
+  tabStates.delete(tabId);
+  integrationTabs.delete(tabId);
+
+  // Notify content script
+  notifyContentScript(tabId, {
+    type: MessageType.TAB_DEACTIVATED,
+    sessionId,
+  });
+
+  // If no more integration tabs and no standalone processing, clean up offscreen
+  if (integrationTabs.size === 0 && !isProcessing) {
+    await closeOffscreenDocument();
+  }
+
+  return { status: 'stopped' };
+}
+
+async function handleIntegrationState(message) {
+  const { sessionId, tabId } = message;
+
+  const tabState = tabStates.get(tabId);
+  if (!tabState) {
+    return { status: 'error', error: 'Unknown tab' };
+  }
+
+  return {
+    status: 'ok',
+    integrationActive: tabState.integrationActive,
+    origin: tabState.origin,
+    sessionId: tabState.sessionId,
+  };
+}
+
 async function handleStart(message) {
   if (isProcessing) return { status: 'already_running' };
 
@@ -80,7 +165,6 @@ async function handleStart(message) {
     const { deviceId } = message;
     currentDeviceId = deviceId || undefined;
 
-    // Wait for offscreen document to connect its port (it connects on load)
     await waitForPort();
 
     isProcessing = true;
@@ -143,11 +227,28 @@ async function handleGetDevices() {
 }
 
 async function handleGetState() {
-  return { status: isProcessing ? 'running' : 'stopped', deviceId: currentDeviceId };
+  return {
+    status: isProcessing ? 'running' : 'stopped',
+    deviceId: currentDeviceId,
+    integrationTabs: Array.from(integrationTabs),
+  };
 }
 
 function notifyPopup(type, data) {
   chrome.runtime.sendMessage({ type, ...data }).catch(() => {});
+}
+
+// Notify a specific content script via runtime.sendMessage
+// Content scripts listen via chrome.runtime.onMessage
+function notifyContentScript(tabId, message) {
+  chrome.tabs.sendMessage(tabId, { ...message, target: Target.CONTENT }).catch(() => {});
+}
+
+// Notify all integration tabs
+function notifyAllIntegrationTabs(message) {
+  for (const tabId of integrationTabs) {
+    chrome.tabs.sendMessage(tabId, { ...message, target: Target.CONTENT }).catch(() => {});
+  }
 }
 
 // Chrome extension message listener (popup <-> background)
@@ -160,6 +261,9 @@ chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
     [MessageType.TOGGLE_MONITOR]: () => handleToggleMonitor(message.enabled),
     [MessageType.GET_DEVICES]: () => handleGetDevices(),
     [MessageType.GET_STATE]: () => handleGetState(),
+    [MessageType.INTEGRATION_START]: () => handleIntegrationStart(message),
+    [MessageType.INTEGRATION_STOP]: () => handleIntegrationStop(message),
+    [MessageType.INTEGRATION_STATE]: () => handleIntegrationState(message),
   };
 
   const handler = handlers[type];
@@ -216,6 +320,38 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 });
 
+// Tab lifecycle management
+chrome.tabs.onRemoved.addListener((tabId) => {
+  tabStates.delete(tabId);
+  integrationTabs.delete(tabId);
+
+  // If no more integration tabs and no standalone processing, clean up offscreen
+  if (integrationTabs.size === 0 && !isProcessing) {
+    closeOffscreenDocument().catch(() => {});
+  }
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  // If page navigates away from a supported origin, deactivate integration
+  if (changeInfo.status === 'complete' && tab) {
+    const tabState = tabStates.get(tabId);
+    if (tabState) {
+      const currentOrigin = new URL(tab.url).origin;
+      const isSupported = SUPPORTED_ORIGINS.some(
+        (o) => currentOrigin.startsWith(o) || currentOrigin === o
+      );
+      if (!isSupported) {
+        tabStates.delete(tabId);
+        integrationTabs.delete(tabId);
+        notifyContentScript(tabId, {
+          type: MessageType.TAB_DEACTIVATED,
+          sessionId: tabState.sessionId,
+        });
+      }
+    }
+  }
+});
+
 // Extension lifecycle
 chrome.runtime.onInstalled.addListener(async () => {
   try {
@@ -225,11 +361,12 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
 });
 
-// Service worker suspend - reset in-memory state only; offscreen cleanup is explicit on STOP
+// Service worker suspend - reset in-memory state only
 chrome.runtime.onSuspend.addListener(() => {
   isProcessing = false;
   currentDeviceId = null;
   offscreenPort = null;
   portReadyPromise = null;
   portReadyResolve = null;
+  // Tab states are preserved; content scripts will re-establish on reload
 });

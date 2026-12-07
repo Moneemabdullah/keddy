@@ -294,6 +294,37 @@ body {
   background: var(--success);
 }
 
+.integration-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+
+.integration-status.active {
+  background: #F0FDF4;
+  border-color: var(--success);
+  color: #047857;
+}
+
+.integration-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.integration-status.active .integration-dot {
+  background: var(--success);
+}
+
 .message {
   padding: 10px 14px;
   border-radius: 10px;

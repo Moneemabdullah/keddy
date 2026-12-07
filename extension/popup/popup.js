@@ -1,5 +1,6 @@
 import {
   MessageType,
+  Target,
 } from '../shared/messages.js';
 
 const startStopBtn = document.querySelector('#startStopBtn');
@@ -17,8 +18,11 @@ const cleanBar = document.querySelector('#cleanBar');
 const rawValue = document.querySelector('#rawValue');
 const cleanValue = document.querySelector('#cleanValue');
 const messageEl = document.querySelector('#message');
+const integrationStatus = document.querySelector('#integrationStatus');
+const integrationText = document.querySelector('#integrationText');
 
 let isRunning = false;
+let isIntegrationActive = false;
 let meterAnimationFrame = 0;
 
 function setMessage(text, type = 'info') {
@@ -49,6 +53,19 @@ function setStatus(running) {
     if (monitorHint) monitorHint.style.opacity = '0.5';
   }
   updateMetersDisplay(0, 0);
+}
+
+function setIntegrationActive(active) {
+  isIntegrationActive = active;
+  if (active) {
+    integrationStatus.style.display = 'flex';
+    integrationStatus.classList.add('active');
+    integrationText.textContent = 'Processed microphone active';
+  } else {
+    integrationStatus.style.display = 'none';
+    integrationStatus.classList.remove('active');
+    integrationText.textContent = 'Engine running';
+  }
 }
 
 function updateMetersDisplay(raw, clean) {
@@ -82,6 +99,7 @@ async function handleStartStop() {
     const response = await chrome.runtime.sendMessage({ type: MessageType.STOP });
     if (response.status === 'stopped') {
       setStatus(false);
+      setIntegrationActive(false);
       setMessage('Stopped. Microphone and audio resources released.', 'info');
     }
   } else {
@@ -123,6 +141,7 @@ async function handleDeviceChange() {
   if (isRunning) {
     const response = await chrome.runtime.sendMessage({ type: MessageType.STOP });
     setStatus(false);
+    setIntegrationActive(false);
     setMessage('Microphone changed. Click Start to use the new device.', 'info');
   }
 }
@@ -130,6 +149,9 @@ async function handleDeviceChange() {
 function onStateUpdate(data) {
   if (data.running !== undefined) {
     setStatus(data.running);
+  }
+  if (data.integrationActive !== undefined) {
+    setIntegrationActive(data.integrationActive);
   }
   if (data.raw !== undefined && data.clean !== undefined) {
     updateMetersDisplay(data.raw, data.clean);
@@ -150,9 +172,14 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.type === MessageType.STATE_UPDATE) {
     onStateUpdate(message);
   }
+  if (message.type === MessageType.INTEGRATION_STATE) {
+    setIntegrationActive(message.integrationActive || false);
+    setMessage(message.message || 'Integration active on this site.', 'success');
+  }
   if (message.type === MessageType.ERROR) {
     setMessage(message.message, 'error');
     if (isRunning) setStatus(false);
+    if (isIntegrationActive) setIntegrationActive(false);
   }
 });
 
@@ -168,5 +195,8 @@ chrome.runtime.sendMessage({ type: MessageType.GET_STATE }).then((response) => {
   if (response && response.status === 'running') {
     setStatus(true);
     startMeterPolling();
+  }
+  if (response && response.integrationTabs && response.integrationTabs.length > 0) {
+    setIntegrationActive(true);
   }
 });
