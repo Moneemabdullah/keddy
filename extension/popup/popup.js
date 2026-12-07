@@ -78,19 +78,23 @@ function updateMetersDisplay(raw, clean) {
 async function loadDevices() {
   try {
     const response = await chrome.runtime.sendMessage({ type: MessageType.GET_DEVICES });
-    if (response.status === 'ok' && response.devices) {
-      const selected = deviceSelect.value;
-      deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+    const selected = deviceSelect.value;
+    deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+    if (response.status === 'ok' && response.devices && response.devices.length > 0) {
       response.devices.forEach((dev) => {
         const option = document.createElement('option');
         option.value = dev.deviceId;
-        option.textContent = dev.label;
+        option.textContent = dev.label || 'Unknown microphone';
         deviceSelect.append(option);
       });
-      deviceSelect.value = selected || '';
+    } else {
+      setMessage('No microphones detected. Grant microphone permission to see devices.', 'info');
     }
+    deviceSelect.value = selected || '';
   } catch (error) {
     console.error('Failed to load devices:', error);
+    deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+    setMessage('Could not load microphone devices. Grant microphone permission to see devices.', 'error');
   }
 }
 
@@ -115,7 +119,7 @@ async function handleStartStop() {
       setStatus(true);
       setMessage('Keddy is keeping you clear. 🐻', 'success');
     } else {
-      setMessage(response.error || 'Could not start Keddy.', 'error');
+      setMessage(response.error || 'Could not start Keddy. Check microphone permissions.', 'error');
     }
   }
 }
