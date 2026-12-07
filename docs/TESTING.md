@@ -241,12 +241,46 @@ The following have **not** been tested due to lack of physical microphone and Ch
 
 ---
 
+## Phase 3: Integration Testing
+
+### Automated Tests
+
+Run with Node.js:
+
+```bash
+# Message validation tests
+node extension/tests/test-message-validation.js
+
+# Session management tests
+node extension/tests/test-session-management.js
+```
+
+**Verified:** 21 message validation tests passed, 12 session management tests passed.
+
+### Manual Testing (Phase 3 Integration)
+
+| Test | Description | Status |
+|------|-------------|--------|
+| Google Meet microphone test | Open meet.google.com, verify Keddy intercepts getUserMedia | ⬜ Not tested |
+| Google Meet actual meeting | Join a real meeting, verify processed audio is received | ⬜ Not tested |
+| Zoom Web microphone test | Open zoom.us web client, verify interception | ⬜ Not tested |
+| Zoom Web actual meeting | Join a real Zoom meeting, verify processed audio | ⬜ Not tested |
+| Start/Stop during meeting | Toggle Keddy mid-meeting, verify no silent track | ⬜ Not tested |
+| Multiple tabs | Open two meeting tabs, verify independent processing | ⬜ Not tested |
+| Recovery after errors | Simulate offscreen failure, verify graceful recovery | ⬜ Not tested |
+
+**Important:** Real meeting testing has NOT been performed. Do not claim integration works without actual meeting validation.
+
+---
+
 ## Testing Checklist
 
 Before releasing any version:
 
 - [ ] `pnpm build` passes (root)
 - [ ] `pnpm build:ext` passes (extension)
+- [ ] `node extension/tests/test-message-validation.js` passes
+- [ ] `node extension/tests/test-session-management.js` passes
 - [ ] Extension loads via `chrome://extensions/` → Load unpacked
 - [ ] Popup opens without console errors
 - [ ] Start button initiates microphone permission flow

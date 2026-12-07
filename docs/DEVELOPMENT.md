@@ -76,6 +76,13 @@ extension/package.json # Extension package (Phase 2 Chrome extension)
 |---------|-------------|
 | `cd extension && pnpm build:ext` | Build the Chrome extension to `extension/dist/` |
 
+### Tests
+
+| Command | Description |
+|---------|-------------|
+| `node extension/tests/test-message-validation.js` | Test message validation for window.postMessage bridge |
+| `node extension/tests/test-session-management.js` | Test session/tab state management logic |
+
 The `build:ext` script runs `node build-ext.js` which:
 1. Runs `pnpm exec vite build` to bundle JavaScript
 2. Copies static files (manifest, HTML, CSS, WASM, worklet, logo) to `dist/`
@@ -86,11 +93,13 @@ The `build:ext` script runs `node build-ext.js` which:
 
 ### Extension Build Steps
 
-1. **Vite bundling** — Bundles JavaScript for four entry points:
+1. **Vite bundling** — Bundles JavaScript for six entry points:
    - `background/service-worker.js` → `dist/background/service-worker.js`
    - `offscreen/audio-engine.js` → `dist/offscreen/audio-engine.js`
    - `popup/popup.js` → `dist/popup/popup.js`
    - `options/options.js` → `dist/options/options.js`
+   - `content/isolated-content.js` → `dist/content/isolated-content.js` (ISOLATED world bridge)
+   - `integration/main-world-script.js` → `dist/integration/main-world.js` (MAIN world interception)
 
 2. **Static file copy** — Copies non-JS source files to dist:
    - `manifest.json` → `dist/manifest.json`
@@ -128,7 +137,7 @@ extension/dist/
 ## Project Directory Structure
 
 ```
-/home/moneem/Desktop/clearmic-phase1/
+/home/moneem/Desktop/keddy/
 ├── README.md
 ├── package.json              # Root: Vite app, deps
 ├── pnpm-lock.yaml            # Lockfile (committed)

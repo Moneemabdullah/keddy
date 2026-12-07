@@ -8,12 +8,29 @@ Keddy is designed with privacy as its core principle. Your voice. Without the no
 
 All microphone audio processing happens **locally on your device**:
 
+### Standalone Mode (Phase 2)
+
 1. Microphone audio is captured via `getUserMedia()` in the extension's offscreen document
 2. Audio is processed by RNNoise (compiled to WebAssembly) running in an `AudioWorklet`
 3. Processed audio is played back through a local `<audio>` element for monitoring
 4. **No audio data is sent to any server**
 5. **No audio data is stored** to disk or `chrome.storage`
 6. **No audio data is shared** with any third party
+
+### Integration Mode (Phase 3)
+
+When Keddy is integrated with a meeting website (Google Meet Web, Zoom Web coming soon):
+
+1. Website calls `getUserMedia()` — Keddy intercepts in MAIN world
+2. Keddy captures the original microphone stream from the website's request
+3. Audio is processed by RNNoise AudioWorklet in the website's context
+4. Processed audio track is returned to the website
+5. **No audio data is sent to any server**
+6. **No audio data is stored** to disk or `chrome.storage`
+7. **No audio data is shared** with any third party
+8. **Video tracks are preserved** — only audio is processed; video passes through unchanged
+
+In both modes, all processing is local. Nothing is recorded, uploaded, or shared.
 
 ---
 
@@ -109,8 +126,9 @@ This means:
 |--------------|----------------|
 | Offscreen document | Hosts audio engine; cannot be focused; one per extension |
 | Service worker | Lightweight coordinator; no audio state; recovers gracefully |
-| No content scripts | No injection into websites; no access to page DOM |
-| No host permissions | Cannot access any websites |
+| ISOLATED content script | Message validation bridge; no page DOM access |
+| MAIN-world integration script | getUserMedia interception; no chrome.runtime APIs |
+| Host permissions | Limited to meet.google.com, zoom.us, *.zoom.us only |
 | WASM sandbox | RNNoise WASM runs in the AudioWorklet thread, isolated from main thread |
 | Permission timeout | 10-second timeout on `getUserMedia` to prevent hanging |
 

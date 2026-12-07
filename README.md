@@ -34,6 +34,8 @@ A lightweight, privacy-focused Chrome extension for real-time microphone noise s
 - **Start/Stop control** — enable noise cancellation when you need it
 - **Input/output level meters** — see raw vs processed audio levels
 - **Persistent settings** — preferences saved across sessions
+- **Website integration (Phase 3)** — route processed microphone audio to Google Meet Web (Zoom Web coming soon)
+- **Content script bridge** — ISOLATED + MAIN world architecture for getUserMedia interception
 
 ---
 
@@ -58,14 +60,20 @@ Keddy uses a three-part architecture to work within Chrome Extension Manifest V3
 
 1. **Background Service Worker** — Extension lifecycle, message coordination, offscreen document management. Lightweight and recoverable — does not host audio processing.
 
-2. **Offscreen Document** — Hosts the Web Audio API, AudioWorklet, and RNNoise WASM engine. Owns all audio-processing state including `AudioContext`, microphone stream, analysers, and monitor playback.
+2. **Offscreen Document** — Hosts the Web Audio API, AudioWorklet, and RNNoise WASM engine. Owns all audio-processing state including `AudioContext`, microphone stream, analysers, and monitor playback (standalone mode).
 
 3. **Popup UI** — User-facing controls: Start/Stop, microphone selection, input/output meters, monitoring toggle. Communicates with the offscreen document via the background service worker.
+
+4. **Content Scripts (Phase 3 Integration)** — Two-part bridge for website integration:
+   - **ISOLATED-world content script** — Validates messages, bridges to background via `chrome.runtime`
+   - **MAIN-world integration script** — Monkey-patches `getUserMedia` on supported meeting sites, routes audio through RNNoise processing
 
 Communication flow:
 ```
 Popup → Background Service Worker → Offscreen Document (Audio Engine)
 Popup ← Background Service Worker ← Offscreen Document (Meter updates, status)
+Website → MAIN-world script → ISOLATED content script → Background → Offscreen
+Website ← MAIN-world script ← ISOLATED content script ← Background
 ```
 
 See `docs/ARCHITECTURE.md` for complete architecture details.
@@ -177,7 +185,7 @@ Keddy never stores, uploads, or shares your audio. All processing happens locall
 
 | Limitation | Details |
 |------------|---------|
-| **No Meet/Zoom integration** | Keddy does not yet inject processed audio into calling websites. This is planned for Phase 3. |
+| **No Meet/Zoom integration (standalone only)** | Website integration is in development (Phase 3). Standalone mode processes audio locally but does not yet inject into meeting websites. |
 | **Headphones required for monitoring** | Monitoring through speakers near the microphone may cause acoustic feedback/howling. |
 | **48 kHz sample rate required** | RNNoise requires 48 kHz. Some browser/device combinations may not honor this. |
 | **localhost-style permission** | Microphone access requires user gesture (click Start) each session. |
