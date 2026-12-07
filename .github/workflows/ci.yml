@@ -20,6 +20,9 @@ jobs:
           node-version: '24'
           cache: 'pnpm'
 
+      - name: Install pnpm
+        run: corepack enable && corepack prepare pnpm@latest --activate
+
       - name: Install root dependencies
         run: pnpm install --frozen-lockfile
 
@@ -31,3 +34,6 @@ jobs:
 
       - name: Build Chrome extension
         run: pnpm --filter keddy-extension run build:ext
+
+      - name: Run automated tests
+        run: node extension/tests/test-message-validation.js && node extension/tests/test-session-management.js
