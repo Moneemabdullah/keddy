@@ -7,6 +7,7 @@
     "build:ext": "node build-ext.js"
   },
   "devDependencies": {
-    "vite": "^6.4.1"
+    "vite": "^8.4.1",
+    "esbuild": "^0.28.0"
   }
 }
