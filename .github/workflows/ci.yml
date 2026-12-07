@@ -24,14 +24,17 @@ jobs:
           curl -fsSL https://get.pnpm.io/install.sh | sh -
           echo "PATH=$HOME/.local/share/pnpm:$PATH" >> $GITHUB_ENV
 
+      - name: Configure pnpm
+        run: pnpm config set ignore-scripts false
+
       - name: Install root dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts=false
+        run: pnpm install --frozen-lockfile
 
       - name: Build Phase 1 application
         run: pnpm build
 
       - name: Install extension dependencies
-        run: pnpm --filter keddy-extension install --frozen-lockfile --ignore-scripts=false
+        run: pnpm --filter keddy-extension install --frozen-lockfile
 
       - name: Build Chrome extension
         run: pnpm --filter keddy-extension run build:ext
