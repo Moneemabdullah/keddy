@@ -39,9 +39,14 @@
           <span class="mic-icon">🎤</span>
           Microphone
         </label>
-        <select id="deviceSelect" class="device-select">
-          <option value="">Default microphone</option>
-        </select>
+        <div class="device-select-container">
+          <select id="deviceSelect" class="device-select">
+            <option value="">Default microphone</option>
+          </select>
+          <button id="refreshDevicesBtn" class="refresh-btn" title="Refresh devices">
+            🔄
+          </button>
+        </div>
       </div>
 
       <div class="monitor-section">

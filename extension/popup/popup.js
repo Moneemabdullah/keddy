@@ -118,6 +118,8 @@ async function handleStartStop() {
     if (response.status === 'started') {
       setStatus(true);
       setMessage('Keddy is keeping you clear. 🐻', 'success');
+      // Re-enumerate devices after permission granted
+      loadDevices();
     } else {
       setMessage(response.error || 'Could not start Keddy. Check microphone permissions.', 'error');
     }
@@ -190,6 +192,10 @@ chrome.runtime.onMessage.addListener((message) => {
 startStopBtn.addEventListener('click', handleStartStop);
 monitorToggle.addEventListener('change', handleMonitorChange);
 deviceSelect.addEventListener('change', handleDeviceChange);
+document.querySelector('#refreshDevicesBtn')?.addEventListener('click', () => {
+  loadDevices();
+  setMessage('Refreshing devices...', 'info');
+});
 
 // Load devices on open
 loadDevices().catch(() => {});

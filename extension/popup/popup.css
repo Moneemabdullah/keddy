@@ -208,6 +208,33 @@ body {
   outline: 2px solid var(--primary);
 }
 
+.device-select-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.refresh-btn {
+  margin-left: -28px;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: var(--bg-light);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  z-index: 1;
+}
+
+.refresh-btn:hover {
+  background: var(--border);
+  color: var(--primary);
+}
+
+.refresh-btn:active {
+  transform: scale(0.95);
+}
+
 .monitor-toggle {
   width: 44px;
   height: 24px;
