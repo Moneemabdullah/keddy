@@ -208,6 +208,33 @@ body {
   outline: 2px solid var(--primary);
 }
 
+.device-select-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.refresh-btn {
+  margin-left: -28px;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: var(--bg-light);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  z-index: 1;
+}
+
+.refresh-btn:hover {
+  background: var(--border);
+  color: var(--primary);
+}
+
+.refresh-btn:active {
+  transform: scale(0.95);
+}
+
 .monitor-toggle {
   width: 44px;
   height: 24px;
@@ -291,6 +318,37 @@ body {
 }
 
 .meter-fill-clean {
+  background: var(--success);
+}
+
+.integration-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--bg-card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+
+.integration-status.active {
+  background: #F0FDF4;
+  border-color: var(--success);
+  color: #047857;
+}
+
+.integration-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.integration-status.active .integration-dot {
   background: var(--success);
 }
 

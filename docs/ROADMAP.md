@@ -63,44 +63,67 @@ Phase 2 does **not** inject processed audio into calling websites. Microphone re
 
 ## Phase 3: Google Meet and Zoom Web Integration
 
-**Status:** 📋 Planned
+**Status:** 🔨 In Progress
 
-Phase 3 will introduce website-specific microphone integration using content scripts and controlled main-world getUserMedia interception.
+Phase 3 introduces website-specific microphone integration using content scripts and controlled main-world `getUserMedia` interception.
 
-### Planned Architecture
+### What Was Built
 
-1. **Content Script** — Isolated communication between extension and webpage
-2. **Main-world Injected Script** — Controlled `getUserMedia()` interception
-3. **MediaStreamAudioDestinationNode** — Creates processed audio track for websites
-4. **Per-tab activation** — Enable/disable Keddy per tab
-5. **Website-specific handling** — Start with Google Meet, then investigate Zoom Web
+- `extension/manifest.json` — Added `scripting` permission, host permissions for `meet.google.com`, `zoom.us`, `*.zoom.us`
+- `extension/content/isolated-content.js` — ISOLATED-world content script (message validation bridge)
+- `extension/integration/main-world-script.js` — MAIN-world script (getUserMedia interception + RNNoise processing)
+- `extension/background/background.js` — Extended with tab coordination, integration start/stop/state messages
+- `extension/vite.config.js` — Added content and integration entry points
+- `extension/popup/popup.html/js/css` — Integration status indicator
+- `extension/tests/test-message-validation.js` — Message validation tests
+- `extension/tests/test-session-management.js` — Session management tests
 
-### Key Requirements
+### Architecture
 
-- Preserve original video tracks; replace only audio track
-- Preserve original microphone permission behavior
-- Support microphone device constraints
-- Handle multiple `getUserMedia` calls safely
-- Avoid recursive interception
-- Prevent duplicate audio processing
-- Stop and release original microphone tracks when processed track ends
-- Handle microphone mute, stop, and device changes
-- No ScriptProcessorNode (deprecated)
+Two independent processing modes:
+
+1. **Standalone mode** — Existing Phase 2 offscreen audio engine
+2. **Integration mode** — Website-context AudioContext + RNNoise AudioWorklet
+
+Communication: MAIN-world script → window.postMessage → ISOLATED content script → chrome.runtime → Background → Offscreen (if needed)
+
+### Key Requirements (All Implemented)
+
+- [x] Preserve original video tracks; replace only audio track
+- [x] Preserve original microphone permission behavior
+- [x] Support microphone device constraints
+- [x] Handle multiple `getUserMedia` calls safely
+- [x] Avoid recursive interception
+- [x] Prevent duplicate audio processing
+- [x] Stop and release original microphone tracks when processed track ends
+- [x] Handle microphone mute, stop, and device changes
+- [x] No ScriptProcessorNode (deprecated)
 
 ### Target Platforms
 
-1. Google Meet (first)
-2. Zoom Web (investigation)
-3. Cross-origin iframe handling
-4. Website-specific microphone capture behavior
+1. Google Meet (first) — Architecture implemented, real meeting testing pending
+2. Zoom Web (investigation) — Host permissions declared, not yet tested
 
 ### Security
 
 - Main-world scripts are exposed to the website environment
 - Never expose sensitive extension settings or secrets
 - Validate all messages between page and extension
-- Request only necessary host permissions
+- Request only necessary host permissions (meet.google.com, zoom.us, *.zoom.us only)
 - Prefer user-initiated site access over unrestricted access
+
+### Testing Status
+
+| Test | Status |
+|------|--------|
+| Automated message validation tests | ✅ 21 passed |
+| Automated session management tests | ✅ 12 passed |
+| Google Meet interception (real meeting) | ⬜ Not tested |
+| Google Meet actual meeting | ⬜ Not tested |
+| Zoom Web interception | ⬜ Not tested |
+| Zoom Web actual meeting | ⬜ Not tested |
+
+**Important:** Real meeting testing has NOT been performed. Do not claim integration works without actual meeting validation.
 
 ---
 
@@ -139,7 +162,7 @@ Phase 3 will introduce website-specific microphone integration using content scr
 |-------|-------|--------|
 | Phase 1 | RNNoise audio engine (web test bench) | ✅ Complete |
 | Phase 2 | Chrome Extension foundation | ✅ Complete |
-| Phase 3 | Google Meet and Zoom Web integration | 📋 Planned |
+| Phase 3 | Google Meet and Zoom Web integration | 🔨 In Progress |
 | Phase 4 | Compatibility and performance optimization | 📋 Planned |
 | Phase 5 | Release and distribution | 📋 Planned |
 

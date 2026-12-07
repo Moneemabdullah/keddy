@@ -1,5 +1,6 @@
 import {
   MessageType,
+  Target,
 } from '../shared/messages.js';
 
 const startStopBtn = document.querySelector('#startStopBtn');
@@ -17,8 +18,11 @@ const cleanBar = document.querySelector('#cleanBar');
 const rawValue = document.querySelector('#rawValue');
 const cleanValue = document.querySelector('#cleanValue');
 const messageEl = document.querySelector('#message');
+const integrationStatus = document.querySelector('#integrationStatus');
+const integrationText = document.querySelector('#integrationText');
 
 let isRunning = false;
+let isIntegrationActive = false;
 let meterAnimationFrame = 0;
 
 function setMessage(text, type = 'info') {
@@ -51,6 +55,19 @@ function setStatus(running) {
   updateMetersDisplay(0, 0);
 }
 
+function setIntegrationActive(active) {
+  isIntegrationActive = active;
+  if (active) {
+    integrationStatus.style.display = 'flex';
+    integrationStatus.classList.add('active');
+    integrationText.textContent = 'Processed microphone active';
+  } else {
+    integrationStatus.style.display = 'none';
+    integrationStatus.classList.remove('active');
+    integrationText.textContent = 'Engine running';
+  }
+}
+
 function updateMetersDisplay(raw, clean) {
   if (rawBar) rawBar.style.width = `${raw}%`;
   if (cleanBar) cleanBar.style.width = `${clean}%`;
@@ -61,19 +78,23 @@ function updateMetersDisplay(raw, clean) {
 async function loadDevices() {
   try {
     const response = await chrome.runtime.sendMessage({ type: MessageType.GET_DEVICES });
-    if (response.status === 'ok' && response.devices) {
-      const selected = deviceSelect.value;
-      deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+    const selected = deviceSelect.value;
+    deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+    if (response.status === 'ok' && response.devices && response.devices.length > 0) {
       response.devices.forEach((dev) => {
         const option = document.createElement('option');
         option.value = dev.deviceId;
-        option.textContent = dev.label;
+        option.textContent = dev.label || 'Unknown microphone';
         deviceSelect.append(option);
       });
-      deviceSelect.value = selected || '';
+    } else {
+      setMessage('No microphones detected. Grant microphone permission to see devices.', 'info');
     }
+    deviceSelect.value = selected || '';
   } catch (error) {
     console.error('Failed to load devices:', error);
+    deviceSelect.innerHTML = '<option value="">Default microphone</option>';
+    setMessage('Could not load microphone devices. Grant microphone permission to see devices.', 'error');
   }
 }
 
@@ -82,6 +103,7 @@ async function handleStartStop() {
     const response = await chrome.runtime.sendMessage({ type: MessageType.STOP });
     if (response.status === 'stopped') {
       setStatus(false);
+      setIntegrationActive(false);
       setMessage('Stopped. Microphone and audio resources released.', 'info');
     }
   } else {
@@ -96,8 +118,10 @@ async function handleStartStop() {
     if (response.status === 'started') {
       setStatus(true);
       setMessage('Keddy is keeping you clear. 🐻', 'success');
+      // Re-enumerate devices after permission granted
+      loadDevices();
     } else {
-      setMessage(response.error || 'Could not start Keddy.', 'error');
+      setMessage(response.error || 'Could not start Keddy. Check microphone permissions.', 'error');
     }
   }
 }
@@ -123,6 +147,7 @@ async function handleDeviceChange() {
   if (isRunning) {
     const response = await chrome.runtime.sendMessage({ type: MessageType.STOP });
     setStatus(false);
+    setIntegrationActive(false);
     setMessage('Microphone changed. Click Start to use the new device.', 'info');
   }
 }
@@ -130,6 +155,9 @@ async function handleDeviceChange() {
 function onStateUpdate(data) {
   if (data.running !== undefined) {
     setStatus(data.running);
+  }
+  if (data.integrationActive !== undefined) {
+    setIntegrationActive(data.integrationActive);
   }
   if (data.raw !== undefined && data.clean !== undefined) {
     updateMetersDisplay(data.raw, data.clean);
@@ -150,15 +178,24 @@ chrome.runtime.onMessage.addListener((message) => {
   if (message.type === MessageType.STATE_UPDATE) {
     onStateUpdate(message);
   }
+  if (message.type === MessageType.INTEGRATION_STATE) {
+    setIntegrationActive(message.integrationActive || false);
+    setMessage(message.message || 'Integration active on this site.', 'success');
+  }
   if (message.type === MessageType.ERROR) {
     setMessage(message.message, 'error');
     if (isRunning) setStatus(false);
+    if (isIntegrationActive) setIntegrationActive(false);
   }
 });
 
 startStopBtn.addEventListener('click', handleStartStop);
 monitorToggle.addEventListener('change', handleMonitorChange);
 deviceSelect.addEventListener('change', handleDeviceChange);
+document.querySelector('#refreshDevicesBtn')?.addEventListener('click', () => {
+  loadDevices();
+  setMessage('Refreshing devices...', 'info');
+});
 
 // Load devices on open
 loadDevices().catch(() => {});
@@ -168,5 +205,8 @@ chrome.runtime.sendMessage({ type: MessageType.GET_STATE }).then((response) => {
   if (response && response.status === 'running') {
     setStatus(true);
     startMeterPolling();
+  }
+  if (response && response.integrationTabs && response.integrationTabs.length > 0) {
+    setIntegrationActive(true);
   }
 });

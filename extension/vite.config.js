@@ -18,6 +18,8 @@ export default defineConfig({
         'offscreen/audio-engine': path.resolve(extensionRoot, 'offscreen/audio-engine.js'),
         'popup/popup': path.resolve(extensionRoot, 'popup/popup.js'),
         'options/options': path.resolve(extensionRoot, 'options/options.js'),
+        'content/isolated-content': path.resolve(extensionRoot, 'content/isolated-content.js'),
+        'integration/main-world': path.resolve(extensionRoot, 'integration/main-world-script.js'),
       },
       output: {
         entryFileNames: '[name].js',

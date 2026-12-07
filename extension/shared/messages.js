@@ -20,9 +20,28 @@ export const MessageType = {
 
   // Background -> Popup (via runtime.sendMessage)
   STATE_UPDATE: 'STATE_UPDATE',
+
+  // Integration mode: Content script (ISOLATED) <-> Background
+  INTEGRATION_START: 'INTEGRATION_START',
+  INTEGRATION_STOP: 'INTEGRATION_STOP',
+  INTEGRATION_STATE: 'INTEGRATION_STATE',
+  TAB_ACTIVATED: 'TAB_ACTIVATED',
+  TAB_DEACTIVATED: 'TAB_DEACTIVATED',
+  INTEGRATION_ERROR: 'INTEGRATION_ERROR',
 };
 
 export const Target = {
   OFFSCREEN: 'offscreen',
   POPUP: 'popup',
+  CONTENT: 'content',
 };
+
+// Message validation schema for window.postMessage bridge
+export const VALID_MESSAGE_TYPES = [
+  MessageType.INTEGRATION_START,
+  MessageType.INTEGRATION_STOP,
+  MessageType.INTEGRATION_STATE,
+  MessageType.TAB_ACTIVATED,
+  MessageType.TAB_DEACTIVATED,
+  MessageType.INTEGRATION_ERROR,
+];

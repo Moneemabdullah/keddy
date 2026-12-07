@@ -132,7 +132,19 @@ async function startEngine({ deviceId }) {
   } catch (error) {
     console.error(error);
     await stopEngine({ notify: false });
-    sendError(error.message || 'Could not start microphone processing.');
+
+    let errorMessage = error.message || 'Could not start microphone processing.';
+    if (error.name === 'NotAllowedError') {
+      errorMessage = 'Microphone permission denied. Please grant microphone access to Keddy in Chrome settings and try again.';
+    } else if (error.name === 'NotFoundError') {
+      errorMessage = 'No microphone found. Please connect a microphone and try again.';
+    } else if (error.name === 'NotSupportedError') {
+      errorMessage = '48 kHz sample rate not supported by this microphone. Try a different device.';
+    } else if (error.name === 'TimeoutError' || error.message.includes('timed out')) {
+      errorMessage = 'Microphone permission request timed out. Please try again.';
+    }
+
+    sendError(errorMessage);
   }
 }
 

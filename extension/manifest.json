@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Keddy",
-  "version": "1.0.0",
-  "description": "Your voice. Without the noise. AI-powered local noise cancellation for your microphone.",
+  "version": "1.1.0",
+  "description": "Your voice. Without the noise. AI-powered local noise cancellation for Chrome.",
   "icons": {
     "16": "assets/keddy-logo.svg",
     "48": "assets/keddy-logo.svg",
@@ -11,9 +11,14 @@
   "permissions": [
     "offscreen",
     "storage",
-    "notifications"
+    "notifications",
+    "scripting"
   ],
-  "host_permissions": [],
+  "host_permissions": [
+    "*://meet.google.com/*",
+    "*://zoom.us/*",
+    "*://*.zoom.us/*"
+  ],
   "background": {
     "service_worker": "background/service-worker.js",
     "type": "module"
@@ -39,10 +44,42 @@
         "assets/rnnoiseWorklet.js",
         "assets/keddy-logo.svg"
       ],
-      "matches": ["<all_urls>"]
+      "matches": [
+        "*://meet.google.com/*",
+        "*://zoom.us/*",
+        "*://*.zoom.us/*"
+      ]
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; wasm-unsafe-eval;"
-  }
+    "extension_pages": "script-src 'self'; object-src 'self'; wasm-unsafe-eval; connect-src 'self'"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://meet.google.com/*",
+        "*://zoom.us/*",
+        "*://*.zoom.us/*"
+      ],
+      "js": [
+        "content/isolated-content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "*://meet.google.com/*",
+        "*://zoom.us/*",
+        "*://*.zoom.us/*"
+      ],
+      "js": [
+        "integration/main-world.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    }
+  ]
 }

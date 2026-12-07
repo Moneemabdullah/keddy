@@ -241,12 +241,174 @@ The following have **not** been tested due to lack of physical microphone and Ch
 
 ---
 
-## Testing Checklist
+## Phase 3: Integration Testing
+
+### Automated Tests
+
+Run with Node.js:
+
+```bash
+# Message validation tests
+node extension/tests/test-message-validation.js
+
+# Session management tests
+node extension/tests/test-session-management.js
+```
+
+**Verified:** 21 message validation tests passed, 12 session management tests passed.
+
+### Manual Testing (Phase 3 Integration)
+
+| Test | Description | Status |
+|------|-------------|--------|
+| Google Meet microphone test | Open meet.google.com, verify Keddy intercepts getUserMedia | ⬜ Not tested |
+| Google Meet actual meeting | Join a real meeting, verify processed audio is received | ⬜ Not tested |
+| Zoom Web microphone test | Open zoom.us web client, verify interception | ⬜ Not tested |
+| Zoom Web actual meeting | Join a real Zoom meeting, verify processed audio | ⬜ Not tested |
+| Start/Stop during meeting | Toggle Keddy mid-meeting, verify no silent track | ⬜ Not tested |
+| Multiple tabs | Open two meeting tabs, verify independent processing | ⬜ Not tested |
+| Recovery after errors | Simulate offscreen failure, verify graceful recovery | ⬜ Not tested |
+
+**Important:** Real meeting testing has NOT been performed. Do not claim integration works without actual meeting validation.
+
+---
+
+### Google Meet Manual Testing Guide (Pop!_OS / Chrome)
+
+#### Prerequisites
+
+- Pop!_OS or Ubuntu with Chrome/Chromium installed
+- A working microphone (built-in or USB)
+- Headphones (to avoid acoustic feedback when monitoring)
+- Keddy extension built and loaded (`pnpm build:ext` then Load unpacked in chrome://extensions/)
+- A Google account with access to Google Meet
+
+#### Test 1: Extension Installation and Popup
+
+1. Build the extension: `cd extension && pnpm build:ext`
+2. Open Chrome → `chrome://extensions/`
+3. Enable **Developer mode** (top-right toggle)
+4. Click **Load unpacked** → select `extension/dist/`
+5. Keddy appears in the extension list
+6. Click the Keddy icon in the Chrome toolbar (pin it if needed)
+7. Popup opens showing "Stopped" status
+
+**Expected:** Popup loads without console errors. Status shows "Stopped". Start button is visible.
+
+#### Test 2: Microphone Permission and Standalone Processing
+
+1. Click **Start** in the Keddy popup
+2. Chrome shows microphone permission dialog
+3. Click **Allow**
+4. Popup status changes to "Active", Start button changes to "Stop"
+5. Speak into the microphone
+6. Raw Input and Processed Output meters show activity
+7. Click **Stop**
+8. Popup status changes to "Stopped", meters reset to 0%
+
+**Expected:** Permission granted, meters respond to audio, Stop releases resources.
+
+#### Test 3: Google Meet Integration
+
+1. Open Google Meet (meet.google.com) in a new tab
+2. Sign in with your Google account
+3. Click **New meeting** → **Create an instant meeting**
+4. When prompted for microphone permission, click **Allow**
+5. Meet should show your microphone as active
+6. Open the Keddy popup
+7. Verify the integration status indicator shows "Processed microphone active"
+8. Speak into the microphone
+9. Observe the Raw Input and Processed Output meters in the Keddy popup
+10. In Meet, verify other participants can hear you (use a second device or ask someone)
+
+**Expected:** Keddy intercepts Meet's getUserMedia call, processes audio through RNNoise, and returns processed stream to Meet. Meters show activity. Other participants hear noise-reduced audio.
+
+#### Test 4: Monitor Toggle
+
+1. With Keddy running and Meet active
+2. Click the **Monitor** toggle in the Keddy popup
+3. You should hear your processed audio through headphones
+4. Toggle off to mute monitoring
+
+**Expected:** Processed audio is audible through headphones when monitoring is enabled. Use headphones to avoid acoustic feedback.
+
+#### Test 5: Microphone Device Selection
+
+1. With Keddy stopped
+2. Open the microphone dropdown in the Keddy popup
+3. Select a different microphone device
+4. Click **Start**
+5. Verify processing works with the selected device
+
+**Expected:** Keddy uses the selected microphone device for processing.
+
+#### Test 6: Start/Stop During Meeting
+
+1. With Keddy running and Meet active
+2. Click **Stop** in the Keddy popup
+3. Speak into the microphone
+4. Meet should receive unprocessed audio (or no audio if the track was released)
+5. Click **Start** again
+6. Keddy should resume processing
+
+**Expected:** Stop releases microphone resources. Start re-acquires them. No silent or broken audio track.
+
+#### Test 7: Multiple Tabs
+
+1. Open Google Meet in two separate tabs
+2. Start Keddy
+3. Join a meeting in both tabs (or create two meetings)
+4. Verify Keddy processes audio in both tabs independently
+5. Stop Keddy
+6. Both tabs should stop processing
+
+**Expected:** Keddy handles multiple tabs independently. Each tab has its own processing session.
+
+#### Test 7: Page Refresh During Meeting
+
+1. With Keddy running and Meet active
+2. Refresh the Meet tab (F5)
+3. Meet reloads and asks for microphone permission again
+4. Click **Allow**
+5. Keddy should automatically resume processing (if still started)
+6. Verify meters show activity
+
+**Expected:** Keddy recovers after page refresh and resumes processing.
+
+#### Test 8: Extension Reload
+
+1. With Keddy running
+2. Go to `chrome://extensions/`
+3. Click the refresh icon on Keddy's card
+4. Reopen the popup
+5. Keddy should show "Stopped" (state is not preserved across extension reload)
+6. Click **Start** to resume
+
+**Expected:** Extension reloads cleanly. User must click Start again after reload.
+
+---
+
+### Troubleshooting
+
+| Issue | Possible Cause | Solution |
+|-------|---------------|----------|
+| Keddy popup doesn't open | Extension not loaded correctly | Reload extension in chrome://extensions/ |
+| Start button does nothing | Microphone permission denied | Check Chrome site settings for meet.google.com |
+| Meters show 0% | Microphone not working | Check system audio settings and microphone |
+| Meet doesn't receive processed audio | Keddy not activated in Meet tab | Click Start in Keddy popup while on Meet tab |
+| Audio feedback/howling | Monitoring through speakers | Use headphones when monitoring |
+| Keddy stops after tab refresh | Extension state not preserved | Click Start again after refresh |
+
+---
+
+### Testing Checklist
 
 Before releasing any version:
 
 - [ ] `pnpm build` passes (root)
 - [ ] `pnpm build:ext` passes (extension)
+- [ ] `node extension/tests/test-message-validation.js` passes
+- [ ] `node extension/tests/test-session-management.js` passes
 - [ ] Extension loads via `chrome://extensions/` → Load unpacked
 - [ ] Popup opens without console errors
 - [ ] Start button initiates microphone permission flow
@@ -257,10 +419,12 @@ Before releasing any version:
 - [ ] Settings persist across sessions
 - [ ] Repeated Start/Stop cycles work without errors
 - [ ] Extension reload works after code changes
+- [ ] Google Meet integration works (requires real meeting)
+- [ ] Multiple tabs work (requires multiple microphones/tabs)
 
 ---
 
-## How to Report Test Results
+### How to Report Test Results
 
 When testing is performed, document:
 
@@ -272,4 +436,6 @@ When testing is performed, document:
 6. **Errors encountered** — Console errors, extension errors
 7. **Environment** — Chrome version, OS, microphone model
 
-**Important:** Physical microphone testing has NOT been performed in this environment. Audio quality and real-time processing performance remain unverified.
+**Important:** Physical microphone testing has NOT been performed in this environment. Audio quality and real-time processing performance remain unverified. Do not claim Google Meet integration works until actual processed audio has been verified in a real meeting.
+
+---

@@ -29,14 +29,24 @@
         <span id="badgeText">Noise cancellation is OFF</span>
       </div>
 
+      <div class="integration-status" id="integrationStatus" style="display:none;">
+        <span class="integration-dot"></span>
+        <span class="integration-text" id="integrationText">Engine running</span>
+      </div>
+
       <div class="mic-section">
         <label class="mic-label">
           <span class="mic-icon">🎤</span>
           Microphone
         </label>
-        <select id="deviceSelect" class="device-select">
-          <option value="">Default microphone</option>
-        </select>
+        <div class="device-select-container">
+          <select id="deviceSelect" class="device-select">
+            <option value="">Default microphone</option>
+          </select>
+          <button id="refreshDevicesBtn" class="refresh-btn" title="Refresh devices">
+            🔄
+          </button>
+        </div>
       </div>
 
       <div class="monitor-section">

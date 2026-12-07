@@ -11,7 +11,7 @@ console.log('🔨 Building Keddy extension...');
 
 // Step 1: Run Vite build for JS bundling
 console.log('📦 Running Vite build...');
-execSync('pnpm exec vite build', { cwd: extensionRoot, stdio: 'inherit' });
+execSync('npx vite build', { cwd: extensionRoot, stdio: 'inherit' });
 
 // Step 2: Copy static files (HTML, CSS, assets, manifest)
 // Only copy non-JS files to avoid overwriting Vite's bundled output
