@@ -6,6 +6,7 @@
  * websites and routes audio through Keddy's RNNoise processing pipeline.
  *
  * Security:
+ * - Does NOT use chrome.runtime APIs directly (communicates via window.postMessage to ISOLATED content script)
  * - Validates all window.postMessage messages for origin and type
  * - Avoids recursive getUserMedia interception
  * - Preserves original video tracks
@@ -15,8 +16,6 @@
 import {
   SAMPLE_RATE,
   PERMISSION_TIMEOUT_MS,
-  RNNOISE_WASM_PATH,
-  RNNOISE_WORKLET_PATH,
 } from '../shared/constants.js';
 import {
   MessageType,
@@ -30,11 +29,18 @@ const ALLOWED_ORIGINS = new Set([
   'https://*.zoom.us',
 ]);
 
+// Extension asset URLs - populated by ISOLATED content script via postMessage
+let rnnoiseWasmUrl = null;
+let rnnoiseWorkletUrl = null;
+
 // Track intercepted getUserMedia calls to avoid recursion
 const interceptedCalls = new Map(); // callId -> Promise<MediaStream>
 
 // Track active Keddy processing sessions
-const activeSessions = new Map(); // sessionId -> { ctx, destination, track, callId }
+const activeSessions = new Map(); // sessionId -> { ctx, destination, ... }
+
+// Integration enabled state - controlled by popup Start/Stop
+let integrationEnabled = false;
 
 // Track original getUserMedia reference
 const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(
@@ -76,15 +82,25 @@ function sendToIsolated(type, sessionId, origin, payload = {}) {
 
 // Load RNNoise WASM binary from extension web_accessible_resources
 async function loadRnnoiseWasm() {
-  const wasmUrl = chrome.runtime.getURL(RNNOISE_WASM_PATH);
-  const response = await fetch(wasmUrl);
+  if (!rnnoiseWasmUrl) {
+    throw new Error('RNNoise WASM URL not provided by ISOLATED content script');
+  }
+  const response = await fetch(rnnoiseWasmUrl);
   return await response.arrayBuffer();
 }
 
 // Load AudioWorklet module from extension web_accessible_resources
 async function loadRnnoiseWorklet(audioContext) {
-  const workletUrl = chrome.runtime.getURL(RNNOISE_WORKLET_PATH);
-  await audioContext.audioWorklet.addModule(workletUrl);
+  if (!rnnoiseWorkletUrl) {
+    throw new Error('RNNoise worklet URL not provided by ISOLATED content script');
+  }
+  await audioContext.audioWorklet.addModule(rnnoiseWorkletUrl);
+}
+
+// Set asset URLs from ISOLATED content script
+function setAssetUrls(wasmUrl, workletUrl) {
+  rnnoiseWasmUrl = wasmUrl;
+  rnnoiseWorkletUrl = workletUrl;
 }
 
 // Start Keddy processing for a microphone stream
@@ -223,7 +239,12 @@ async function keddyGetUserMedia(constraints) {
     return originalGetUserMedia(constraints);
   }
 
-  const wantsAudio = constraints.audio === true || 
+  // Check if Keddy integration is enabled
+  if (!integrationEnabled) {
+    return originalGetUserMedia(constraints);
+  }
+
+  const wantsAudio = constraints.audio === true ||
     (typeof constraints.audio === 'object' && constraints.audio !== false);
 
   if (!wantsAudio) {
@@ -231,7 +252,6 @@ async function keddyGetUserMedia(constraints) {
   }
 
   // Mark this call as Keddy-internal to prevent recursion
-  const internalCall = true;
   interceptedCalls.set(callId, null);
 
   try {
@@ -280,11 +300,24 @@ window.addEventListener('message', (event) => {
         status: 'integration_ready',
       });
       break;
-
+    case MessageType.TAB_ACTIVATED:
+      integrationEnabled = true;
+      sendToIsolated(MessageType.INTEGRATION_STATE, sessionId, origin, {
+        status: 'integration_active',
+      });
+      break;
+    case MessageType.TAB_DEACTIVATED:
+      integrationEnabled = false;
+      sendToIsolated(MessageType.INTEGRATION_STATE, sessionId, origin, {
+        status: 'integration_inactive',
+      });
+      break;
     case MessageType.INTEGRATION_STOP:
       stopProcessing(sessionId).catch(() => {});
       break;
-
+    case 'KEDDY_SET_ASSET_URLS':
+      setAssetUrls(payload.wasmUrl, payload.workletUrl);
+      break;
     default:
       break;
   }

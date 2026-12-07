@@ -141,6 +141,55 @@ async function handleIntegrationStop(message) {
   return { status: 'stopped' };
 }
 
+// Activate Keddy integration in all tabs on supported origins
+async function activateIntegrationInAllTabs() {
+  try {
+    const tabs = await chrome.tabs.query({});
+    const sessionId = 'keddy_' + Math.random().toString(36).substr(2, 16);
+
+    for (const tab of tabs) {
+      if (!tab.url) continue;
+      try {
+        const tabUrl = new URL(tab.url);
+        const isSupported = SUPPORTED_ORIGINS.some(
+          (o) => tabUrl.origin.startsWith(o) || tabUrl.origin === o
+        );
+        if (isSupported && tab.id) {
+          tabStates.set(tab.id, {
+            origin: tabUrl.origin,
+            integrationActive: true,
+            sessionId,
+            frameId: 0,
+          });
+          integrationTabs.add(tab.id);
+
+          notifyContentScript(tab.id, {
+            type: MessageType.TAB_ACTIVATED,
+            sessionId,
+            origin: tabUrl.origin,
+          });
+        }
+      } catch (e) {
+        // Invalid URL, skip
+      }
+    }
+  } catch (e) {
+    console.error('[Keddy] Failed to activate integration in all tabs:', e);
+  }
+}
+
+// Deactivate Keddy integration in all tabs
+async function deactivateIntegrationInAllTabs() {
+  for (const tabId of integrationTabs) {
+    notifyContentScript(tabId, {
+      type: MessageType.TAB_DEACTIVATED,
+      sessionId: 'system',
+    });
+  }
+  tabStates.clear();
+  integrationTabs.clear();
+}
+
 async function handleIntegrationState(message) {
   const { sessionId, tabId } = message;
 
@@ -173,6 +222,9 @@ async function handleStart(message) {
       deviceId: currentDeviceId,
     });
 
+    // Activate integration in all supported tabs
+    await activateIntegrationInAllTabs();
+
     return { status: 'started' };
   } catch (error) {
     isProcessing = false;
@@ -196,6 +248,10 @@ async function handleStop() {
   isProcessing = false;
   currentDeviceId = null;
   await closeOffscreenDocument();
+
+  // Deactivate integration in all tabs
+  await deactivateIntegrationInAllTabs();
+
   return { status: 'stopped' };
 }
 

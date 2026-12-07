@@ -14,6 +14,10 @@ import {
   MessageType,
   Target,
 } from '../shared/messages.js';
+import {
+  RNNOISE_WASM_PATH,
+  RNNOISE_WORKLET_PATH,
+} from '../shared/constants.js';
 
 // Allowed origins that may send integration messages
 const ALLOWED_ORIGINS = new Set([
@@ -66,6 +70,27 @@ async function forwardToBackground(data) {
   } catch (error) {
     console.error('[Keddy] Forward to background failed:', error);
     throw error;
+  }
+}
+
+// Send asset URLs to MAIN-world script via window.postMessage
+async function injectAssetUrls() {
+  try {
+    const wasmUrl = chrome.runtime.getURL(RNNOISE_WASM_PATH);
+    const workletUrl = chrome.runtime.getURL(RNNOISE_WORKLET_PATH);
+
+    window.postMessage(
+      {
+        type: 'KEDDY_SET_ASSET_URLS',
+        sessionId: 'system',
+        origin: window.location.origin,
+        payload: { wasmUrl, workletUrl },
+        _keddyInternal: true,
+      },
+      window.location.origin
+    );
+  } catch (error) {
+    console.error('[Keddy] Failed to inject asset URLs:', error);
   }
 }
 
@@ -129,6 +154,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   return true;
 });
+
+// Inject asset URLs to MAIN-world on load
+injectAssetUrls();
 
 // Clean up session on page unload
 window.addEventListener('beforeunload', () => {
