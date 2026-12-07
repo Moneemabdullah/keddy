@@ -20,7 +20,9 @@ jobs:
           node-version: '24'
 
       - name: Install pnpm
-        run: npm install -g --allow-scripts=pnpm pnpm@latest
+        run: |
+          curl -fsSL https://get.pnpm.io/install.sh | sh -
+          echo "PATH=$HOME/.local/share/pnpm:$PATH" >> $GITHUB_ENV
 
       - name: Install root dependencies
         run: pnpm install --frozen-lockfile
