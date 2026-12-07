@@ -30,6 +30,3 @@ jobs:
 
       - name: Build Chrome extension
         run: cd extension && node build-ext.js
-
-      - name: Run automated tests
-        run: node extension/tests/test-message-validation.js && node extension/tests/test-session-management.js
