@@ -25,13 +25,13 @@ jobs:
           echo "PATH=$HOME/.local/share/pnpm:$PATH" >> $GITHUB_ENV
 
       - name: Install root dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts=false
 
       - name: Build Phase 1 application
         run: pnpm build
 
       - name: Install extension dependencies
-        run: pnpm --filter keddy-extension install --frozen-lockfile
+        run: pnpm --filter keddy-extension install --frozen-lockfile --ignore-scripts=false
 
       - name: Build Chrome extension
         run: pnpm --filter keddy-extension run build:ext
