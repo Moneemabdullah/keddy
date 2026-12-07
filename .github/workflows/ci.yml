@@ -21,7 +21,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install pnpm
-        run: npm install -g pnpm@latest
+        run: corepack enable pnpm
 
       - name: Install root dependencies
         run: pnpm install --frozen-lockfile
