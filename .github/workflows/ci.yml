@@ -18,16 +18,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'pnpm'
 
       - name: Install root dependencies
-        run: pnpm install --frozen-lockfile
+        run: npm install
 
       - name: Build Phase 1 application
-        run: pnpm build
+        run: npm run build
 
       - name: Install extension dependencies
-        run: pnpm --filter keddy-extension install --frozen-lockfile
+        run: cd extension && npm install
 
       - name: Build Chrome extension
-        run: pnpm --filter keddy-extension run build:ext
+        run: cd extension && node build-ext.js
+
+      - name: Run automated tests
+        run: node extension/tests/test-message-validation.js && node extension/tests/test-session-management.js
