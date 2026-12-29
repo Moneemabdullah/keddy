@@ -1,13 +1,9 @@
-name: "CodeQL config"
-
-paths:
-  - extension/
-  - src/
-
-paths-ignore:
-  - node_modules/
-  - dist/
-  - extension/dist/
+name: CodeQL config
 
 queries:
-  - uses: javascript/
+  - uses: security-extended
+
+paths-ignore:
+  - '**/node_modules'
+  - '**/dist'
+  - extension/assets # bundled third-party build output

@@ -53,6 +53,8 @@ extension/                  (Phase 2 Chrome Extension)
   tests/
     test-message-validation.js   # Automated message validation tests
     test-session-management.js   # Automated session management tests
+    check-build.js               # Validates dist/ (files, permissions, classic content scripts)
+    e2e/browser.test.js          # Built extension in Chromium, simulated microphones
 src/                        (Phase 1 — UNCHANGED reference)
   main.js                   # Phase 1 wiring
   audio.js                  # Phase 1 engine
@@ -169,7 +171,7 @@ All messages validated for type, origin, session ID before forwarding
 - Inspect existing files before editing; explain plan first; implement in small phases
 - Run `pnpm build:ext` after extension changes; fix errors before next phase
 - Run `pnpm build` after Phase 1 changes
-- Run automated tests: `node extension/tests/test-*.js`
+- Run automated tests: `pnpm --filter keddy-extension test`, then `check:build` and `test:e2e` after a build
 - Report what was actually tested and what remains unverified
 - Phase 1 files (`src/`, `index.html`, root `package.json`) remain UNCHANGED
 - Keep all Phase 3 work on `feature/meet-zoom-integration` branch; do not merge to main until CI passes

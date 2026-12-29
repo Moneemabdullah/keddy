@@ -5,31 +5,81 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+# A new push replaces the run for the previous one, except on main
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build and test
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
-          node-version: '24'
+          version: 10.34.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
 
-      - name: Install root dependencies
-        run: npm install
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Build Phase 1 application
-        run: npm run build
+      - name: Build web test bench
+        run: pnpm build
 
-      - name: Install extension dependencies
-        run: cd extension && npm install
+      - name: Build extension
+        run: pnpm --filter keddy-extension build:ext
 
-      - name: Build Chrome extension
-        run: cd extension && node build-ext.js
+      - name: Unit tests
+        run: pnpm --filter keddy-extension test
 
-      - name: Run automated tests
-        run: node extension/tests/test-message-validation.js && node extension/tests/test-session-management.js
+      - name: Check build output
+        run: pnpm --filter keddy-extension check:build
+
+      # Load unpacked, or zip and upload to the Chrome Web Store
+      - name: Upload extension
+        uses: actions/upload-artifact@v7
+        with:
+          name: keddy-extension
+          path: extension/dist/
+          if-no-files-found: error
+
+  browser:
+    name: Browser tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.34.4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter keddy-extension exec playwright install --with-deps chromium
+
+      # Test exactly what the build job produced
+      - name: Download extension
+        uses: actions/download-artifact@v7
+        with:
+          name: keddy-extension
+          path: extension/dist/
+
+      - name: Browser tests
+        run: pnpm --filter keddy-extension test:e2e

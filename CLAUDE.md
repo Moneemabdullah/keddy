@@ -15,13 +15,17 @@ pnpm build                                        # Phase 1 build → dist/
 cd extension && pnpm build:ext                    # extension build → extension/dist/
 node extension/tests/test-message-validation.js   # each test file is a standalone script
 node extension/tests/test-session-management.js
+pnpm --filter keddy-extension check:build         # validate extension/dist after a build
+pnpm --filter keddy-extension test:e2e            # muted Chromium test of the built extension
+cd extension && node --test --test-name-pattern="reconnects" tests/e2e/browser.test.js   # one browser test
 ```
 
-- There is no linter, type checker, test runner or watch mode. Run a single test by running its file; there is no per-case filter.
+- There is no linter, type checker or watch mode. The two `test-*.js` files are plain scripts with no per-case filter.
+- Browser tests run against `extension/dist/`, so build first. Once per Playwright version: `cd extension && pnpm exec playwright install chromium`.
 - After an extension change, rebuild and then reload the card in `chrome://extensions/`. Meet/Zoom tabs must be refreshed too.
-- CI (`.github/workflows/ci.yml`) uses `npm install` in root and `extension/` separately, not pnpm, and runs only on pushes and PRs to `main`.
+- CI (`.github/workflows/ci.yml`) runs all of the above on pushes and PRs to `main`, and uploads the built extension as the `keddy-extension` artifact.
 
-The tests cover only the pure modules `shared/validation.js` and `background/tab-sessions.js`. Everything that touches Chrome APIs or audio needs a real browser check.
+The `test-*.js` files cover only the pure modules `shared/validation.js` and `background/tab-sessions.js`. The browser tests use simulated microphones and stand-in Meet/Zoom pages; real meetings and the Linux virtual mic still need a manual check.
 
 ## Architecture
 
