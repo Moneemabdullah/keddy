@@ -5,36 +5,13 @@
 
 import assert from 'node:assert';
 
-// Import the validation logic directly from source
-// We'll replicate the logic here since the source uses chrome.runtime
+import { isSupportedOrigin, isValidBridgeMessage } from '../shared/validation.js';
+import { BridgeSource } from '../shared/messages.js';
 
-const VALID_MESSAGE_TYPES = [
-  'INTEGRATION_START',
-  'INTEGRATION_STOP',
-  'INTEGRATION_STATE',
-  'TAB_ACTIVATED',
-  'TAB_DEACTIVATED',
-  'INTEGRATION_ERROR',
-];
-
-const ALLOWED_ORIGINS = new Set([
-  'https://meet.google.com',
-  'https://zoom.us',
-  'https://*.zoom.us',
-]);
-
+// Fill in the source so each case tests only the field it names
 function isValidMessage(data) {
-  if (!data || typeof data !== 'object') return false;
-  if (typeof data.type !== 'string') return false;
-  if (!VALID_MESSAGE_TYPES.includes(data.type)) return false;
-  if (typeof data.sessionId !== 'string' || data.sessionId.length === 0) return false;
-  if (data.sessionId.length > 64) return false;
-  if (typeof data.origin !== 'string' || !ALLOWED_ORIGINS.has(data.origin)) return false;
-  return true;
-}
-
-function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(origin);
+  const message = data && typeof data === 'object' ? { source: BridgeSource.MAIN, ...data } : data;
+  return isValidBridgeMessage(message, BridgeSource.MAIN);
 }
 
 let passed = 0;
@@ -80,13 +57,18 @@ test('accepts valid TAB_ACTIVATED', () => assertTrue(isValidMessage({ type: 'TAB
 test('accepts valid TAB_DEACTIVATED', () => assertTrue(isValidMessage({ type: 'TAB_DEACTIVATED', sessionId: 'abc123', origin: 'https://zoom.us' })));
 test('accepts valid INTEGRATION_ERROR', () => assertTrue(isValidMessage({ type: 'INTEGRATION_ERROR', sessionId: 'abc123', origin: 'https://meet.google.com' })));
 
-// Test isAllowedOrigin
-test('allows meet.google.com', () => assertTrue(isAllowedOrigin('https://meet.google.com')));
-test('allows zoom.us', () => assertTrue(isAllowedOrigin('https://zoom.us')));
-test('allows subdomain zoom.us', () => assertTrue(isAllowedOrigin('https://*.zoom.us')));
-test('rejects evil.com', () => assertFalse(isAllowedOrigin('https://evil.com')));
-test('rejects http meet.google.com', () => assertFalse(isAllowedOrigin('http://meet.google.com')));
-test('rejects empty string', () => assertFalse(isAllowedOrigin('')));
+test('accepts BRIDGE_CONFIG', () => assertTrue(isValidMessage({ type: 'BRIDGE_CONFIG', sessionId: 'system', origin: 'https://meet.google.com' })));
+test('rejects messages from its own world', () => assertFalse(isValidMessage({ source: BridgeSource.ISOLATED, type: 'TAB_ACTIVATED', sessionId: 'system', origin: 'https://meet.google.com' })));
+
+// Test isSupportedOrigin
+test('allows meet.google.com', () => assertTrue(isSupportedOrigin('https://meet.google.com')));
+test('allows zoom.us', () => assertTrue(isSupportedOrigin('https://zoom.us')));
+test('allows subdomain zoom.us', () => assertTrue(isSupportedOrigin('https://us02web.zoom.us')));
+test('rejects lookalike suffix', () => assertFalse(isSupportedOrigin('https://evilzoom.us')));
+test('rejects lookalike prefix', () => assertFalse(isSupportedOrigin('https://meet.google.com.evil.com')));
+test('rejects evil.com', () => assertFalse(isSupportedOrigin('https://evil.com')));
+test('rejects http meet.google.com', () => assertFalse(isSupportedOrigin('http://meet.google.com')));
+test('rejects empty string', () => assertFalse(isSupportedOrigin('')));
 
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

@@ -1,336 +1,206 @@
 /**
  * Keddy MAIN-world integration script.
  *
- * Runs in the MAIN JavaScript world (same context as the host page).
- * Intercepts navigator.mediaDevices.getUserMedia on supported meeting
- * websites and routes audio through Keddy's RNNoise processing pipeline.
- *
- * Security:
- * - Does NOT use chrome.runtime APIs directly (communicates via window.postMessage to ISOLATED content script)
- * - Validates all window.postMessage messages for origin and type
- * - Avoids recursive getUserMedia interception
- * - Preserves original video tracks
- * - Handles multiple getUserMedia calls and frames
+ * Runs in the page's own JavaScript world and replaces
+ * navigator.mediaDevices.getUserMedia so that, while Keddy is on, the site gets
+ * an RNNoise-processed microphone track. It has no chrome.* APIs; everything
+ * goes through the ISOLATED content script via window.postMessage.
  */
 
-import {
-  SAMPLE_RATE,
-  PERMISSION_TIMEOUT_MS,
-} from '../shared/constants.js';
-import {
-  MessageType,
-  VALID_MESSAGE_TYPES,
-} from '../shared/messages.js';
+import { RnnoiseWorkletNode, loadRnnoise } from '@sapphi-red/web-noise-suppressor';
+import { SAMPLE_RATE } from '../shared/constants.js';
+import { MessageType, BridgeSource } from '../shared/messages.js';
+import { isSupportedOrigin, isValidBridgeMessage } from '../shared/validation.js';
 
-// Allowed origins for Keddy integration
-const ALLOWED_ORIGINS = new Set([
-  'https://meet.google.com',
-  'https://zoom.us',
-  'https://*.zoom.us',
-]);
+const CONFIG_TIMEOUT_MS = 1000;
 
-// Extension asset URLs - populated by ISOLATED content script via postMessage
-let rnnoiseWasmUrl = null;
-let rnnoiseWorkletUrl = null;
-
-// Track intercepted getUserMedia calls to avoid recursion
-const interceptedCalls = new Map(); // callId -> Promise<MediaStream>
-
-// Track active Keddy processing sessions
-const activeSessions = new Map(); // sessionId -> { ctx, destination, ... }
-
-// Integration enabled state - controlled by popup Start/Stop
+const activeSessions = new Map(); // sessionId -> { setEnabled, stop }
 let integrationEnabled = false;
+let assets = null;
+let wasmBinary = null;
 
-// Track original getUserMedia reference
-const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(
-  navigator.mediaDevices
-);
+// Resolves when the first config arrives, so a getUserMedia call made during
+// page load does not miss that Keddy is already on.
+let markConfigured;
+const configured = new Promise((resolve) => {
+  markConfigured = resolve;
+});
 
-// Generate unique session ID
-function generateSessionId() {
-  return 'keddy_' + Math.random().toString(36).substr(2, 16) + Date.now();
-}
-
-// Validate origin
-function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(origin);
-}
-
-// Validate window.postMessage payload from ISOLATED content script
-function isValidBridgeMessage(data) {
-  if (!data || typeof data !== 'object') return false;
-  if (data._keddyInternal !== true) return false;
-  if (typeof data.type !== 'string') return false;
-  if (!VALID_MESSAGE_TYPES.includes(data.type)) return false;
-  return true;
-}
-
-// Send validated message to ISOLATED content script via window.postMessage
-function sendToIsolated(type, sessionId, origin, payload = {}) {
+function sendToIsolated(type, sessionId = 'system', payload = {}) {
   window.postMessage(
     {
+      source: BridgeSource.MAIN,
       type,
       sessionId,
-      origin,
+      origin: window.location.origin,
       payload,
-      _keddyInternal: true,
     },
-    origin
+    window.location.origin
   );
 }
 
-// Load RNNoise WASM binary from extension web_accessible_resources
-async function loadRnnoiseWasm() {
-  if (!rnnoiseWasmUrl) {
-    throw new Error('RNNoise WASM URL not provided by ISOLATED content script');
+function setEnabled(enabled) {
+  integrationEnabled = enabled;
+  for (const session of activeSessions.values()) session.setEnabled(enabled);
+}
+
+// Without a user gesture on the page, Chrome keeps an AudioContext suspended.
+// Do not wait for resume(): it would block the site's getUserMedia call.
+function keepRunning(audioContext) {
+  const events = ['pointerdown', 'keydown'];
+  const onGesture = () => audioContext.resume().catch(() => {});
+  const update = () => {
+    const stalled = !['running', 'closed'].includes(audioContext.state);
+    if (stalled) onGesture(); // the browser can also suspend it during a call
+    const method = stalled ? 'addEventListener' : 'removeEventListener';
+    events.forEach((name) => window[method](name, onGesture, true));
+  };
+  audioContext.addEventListener('statechange', update);
+  update();
+}
+
+// The site only sees the processed track. Release the real microphone when the
+// site has stopped that track and every clone of it.
+function linkTrackLifetime(processedTrack, micTrack, onAllStopped) {
+  const live = new Set();
+
+  function wrap(track) {
+    live.add(track);
+    const nativeStop = track.stop.bind(track);
+    const nativeClone = track.clone.bind(track);
+    const nativeSettings = track.getSettings.bind(track);
+    track.stop = () => {
+      nativeStop();
+      if (live.delete(track) && live.size === 0) onAllStopped();
+    };
+    track.clone = () => wrap(nativeClone());
+    // Sites use these to show which microphone is selected
+    track.getSettings = () => ({ ...nativeSettings(), ...micTrack.getSettings() });
+    Object.defineProperty(track, 'label', { get: () => micTrack.label });
+    return track;
   }
-  const response = await fetch(rnnoiseWasmUrl);
-  return await response.arrayBuffer();
+
+  // Microphone unplugged or permission revoked
+  micTrack.addEventListener('ended', () => {
+    for (const track of [...live]) {
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    }
+  });
+
+  return wrap(processedTrack);
 }
 
-// Load AudioWorklet module from extension web_accessible_resources
-async function loadRnnoiseWorklet(audioContext) {
-  if (!rnnoiseWorkletUrl) {
-    throw new Error('RNNoise worklet URL not provided by ISOLATED content script');
-  }
-  await audioContext.audioWorklet.addModule(rnnoiseWorkletUrl);
-}
+async function createProcessedTrack(micTrack) {
+  if (!assets) throw new Error('Keddy assets are not available');
 
-// Set asset URLs from ISOLATED content script
-function setAssetUrls(wasmUrl, workletUrl) {
-  rnnoiseWasmUrl = wasmUrl;
-  rnnoiseWorkletUrl = workletUrl;
-}
-
-// Start Keddy processing for a microphone stream
-async function startProcessing(stream, sessionId, origin) {
+  const audioContext = new AudioContext({ sampleRate: SAMPLE_RATE });
   try {
-    // Create AudioContext at 48kHz
-    const audioContext = new AudioContext({ sampleRate: SAMPLE_RATE });
     if (audioContext.sampleRate !== SAMPLE_RATE) {
-      throw new Error(
-        `AudioContext created at ${audioContext.sampleRate} Hz; RNNoise requires ${SAMPLE_RATE} Hz`
-      );
+      throw new Error(`RNNoise requires a ${SAMPLE_RATE} Hz AudioContext`);
     }
-    await audioContext.resume();
+    wasmBinary ??= await loadRnnoise({ url: assets.wasmUrl, simdUrl: assets.simdWasmUrl });
+    await audioContext.audioWorklet.addModule(assets.workletUrl);
 
-    // Load RNNoise WASM + worklet (loaded once per context)
-    const wasmBinary = await loadRnnoiseWasm();
-    await loadRnnoiseWorklet(audioContext);
+    const source = audioContext.createMediaStreamSource(new MediaStream([micTrack]));
+    const rnnoiseNode = new RnnoiseWorkletNode(audioContext, { wasmBinary, maxChannels: 1 });
+    // Downmix stereo microphones instead of dropping a channel
+    rnnoiseNode.channelCount = 1;
+    rnnoiseNode.channelCountMode = 'explicit';
+    const destination = audioContext.createMediaStreamDestination();
+    rnnoiseNode.connect(destination);
+    keepRunning(audioContext);
 
-    // Import RnnoiseWorkletNode from extension module
-    const { RnnoiseWorkletNode, loadRnnoise } = await import(
-      '@sapphi-red/web-noise-suppressor'
+    const sessionId = `keddy_${crypto.randomUUID()}`;
+    const session = {
+      // When Keddy is switched off mid-call, pass the raw microphone through so
+      // the user is not muted
+      setEnabled(enabled) {
+        source.disconnect();
+        source.connect(enabled ? rnnoiseNode : destination);
+      },
+      stop() {
+        if (!activeSessions.delete(sessionId)) return;
+        micTrack.stop();
+        source.disconnect();
+        rnnoiseNode.disconnect();
+        rnnoiseNode.destroy();
+        audioContext.close().catch(() => {});
+        sendToIsolated(MessageType.INTEGRATION_STOP, sessionId);
+      },
+    };
+    session.setEnabled(integrationEnabled);
+    activeSessions.set(sessionId, session);
+
+    const track = linkTrackLifetime(
+      destination.stream.getAudioTracks()[0],
+      micTrack,
+      session.stop
     );
-
-    // Create media stream source from website's microphone stream
-    const source = audioContext.createMediaStreamSource(stream);
-
-    // Create RNNoise node
-    const rnnoiseNode = new RnnoiseWorkletNode(audioContext, {
-      wasmBinary,
-      maxChannels: 1,
-    });
-
-    // Create analysers for metering
-    const rawAnalyser = audioContext.createAnalyser();
-    const cleanAnalyser = audioContext.createAnalyser();
-    rawAnalyser.fftSize = 1024;
-    cleanAnalyser.fftSize = 1024;
-
-    // Create media stream destination for processed output
-    const outputDestination = audioContext.createMediaStreamDestination();
-
-    // Connect pipeline: source → rawAnalyser, source → rnnoise → cleanAnalyser + destination
-    source.connect(rawAnalyser);
-    source.connect(rnnoiseNode);
-    rnnoiseNode.connect(cleanAnalyser);
-    rnnoiseNode.connect(outputDestination);
-
-    // Store session state
-    activeSessions.set(sessionId, {
-      audioContext,
-      source,
-      rnnoiseNode,
-      rawAnalyser,
-      cleanAnalyser,
-      outputDestination,
-      stream,
-      startTime: Date.now(),
-    });
-
-    // Send processing started notification to ISOLATED content script
-    sendToIsolated(
-      MessageType.INTEGRATION_STATE,
-      sessionId,
-      origin,
-      { status: 'processing', sampleRate: SAMPLE_RATE }
-    );
-
-    // Return processed media stream (audio track from destination)
-    return outputDestination.stream;
+    sendToIsolated(MessageType.INTEGRATION_START, sessionId);
+    return track;
   } catch (error) {
-    console.error('[Keddy] Processing failed:', error);
-    sendToIsolated(
-      MessageType.INTEGRATION_ERROR,
-      sessionId,
-      origin,
-      { error: error.message }
-    );
+    audioContext.close().catch(() => {});
     throw error;
   }
 }
 
-// Stop Keddy processing for a session
-async function stopProcessing(sessionId) {
-  const session = activeSessions.get(sessionId);
-  if (!session) return;
+function install() {
+  const { mediaDevices } = navigator;
+  const originalGetUserMedia = mediaDevices.getUserMedia.bind(mediaDevices);
 
-  try {
-    session.rnnoiseNode.disconnect();
-    session.rnnoiseNode.destroy();
-  } catch (e) {
-    // ignore
-  }
+  mediaDevices.getUserMedia = async (constraints) => {
+    if (!constraints?.audio) return originalGetUserMedia(constraints);
 
-  try {
-    session.source.disconnect();
-  } catch (e) {
-    // ignore
-  }
-
-  try {
-    session.rawAnalyser.disconnect();
-  } catch (e) {
-    // ignore
-  }
-
-  try {
-    session.cleanAnalyser.disconnect();
-  } catch (e) {
-    // ignore
-  }
-
-  // Stop original microphone tracks
-  session.stream.getTracks().forEach((track) => track.stop());
-
-  try {
-    await session.audioContext.close();
-  } catch (e) {
-    // ignore
-  }
-
-  activeSessions.delete(sessionId);
-}
-
-// Intercepted getUserMedia - routes audio through Keddy processing
-async function keddyGetUserMedia(constraints) {
-  const callId = 'gum_' + Math.random().toString(36).substr(2, 12);
-
-  // Avoid recursion: if Keddy itself requested the mic, use original
-  if (interceptedCalls.has(callId)) {
-    return interceptedCalls.get(callId);
-  }
-
-  // Check if this is an audio request on a supported origin
-  const origin = window.location.origin;
-  if (!isAllowedOrigin(origin)) {
-    return originalGetUserMedia(constraints);
-  }
-
-  // Check if Keddy integration is enabled
-  if (!integrationEnabled) {
-    return originalGetUserMedia(constraints);
-  }
-
-  const wantsAudio = constraints.audio === true ||
-    (typeof constraints.audio === 'object' && constraints.audio !== false);
-
-  if (!wantsAudio) {
-    return originalGetUserMedia(constraints);
-  }
-
-  // Mark this call as Keddy-internal to prevent recursion
-  interceptedCalls.set(callId, null);
-
-  try {
-    // Request original microphone from website
+    await Promise.race([
+      configured,
+      new Promise((resolve) => setTimeout(resolve, CONFIG_TIMEOUT_MS)),
+    ]);
     const stream = await originalGetUserMedia(constraints);
+    if (!integrationEnabled) return stream;
 
-    const sessionId = generateSessionId();
-    interceptedCalls.set(callId, stream);
-
-    // Start Keddy processing on the stream
-    const processedStream = await startProcessing(stream, sessionId, origin);
-
-    // Build result stream: processed audio + original video tracks
-    const resultStream = new MediaStream();
-
-    // Add processed audio track
-    const processedAudioTrack = processedStream.getAudioTracks()[0];
-    if (processedAudioTrack) {
-      resultStream.addTrack(processedAudioTrack);
+    try {
+      const track = await createProcessedTrack(stream.getAudioTracks()[0]);
+      const result = new MediaStream([track, ...stream.getVideoTracks()]);
+      // Native stream.clone() would bypass the wrapped track.clone()
+      result.clone = () => new MediaStream(result.getTracks().map((t) => t.clone()));
+      return result;
+    } catch (error) {
+      // A working unprocessed microphone beats none
+      console.error('[Keddy] Processing failed, using the original microphone:', error);
+      sendToIsolated(MessageType.INTEGRATION_ERROR, 'system', { error: error.message });
+      return stream;
     }
+  };
 
-    // Preserve original video tracks
-    const videoTracks = stream.getVideoTracks();
-    videoTracks.forEach((track) => resultStream.addTrack(track));
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    if (!isValidBridgeMessage(event.data, BridgeSource.ISOLATED)) return;
 
-    // Store original stream for cleanup on stop
-    activeSessions.get(sessionId).originalStream = stream;
+    const { type, payload } = event.data;
+    switch (type) {
+      case MessageType.BRIDGE_CONFIG:
+        assets = payload;
+        setEnabled(payload.active);
+        markConfigured();
+        break;
+      case MessageType.TAB_ACTIVATED:
+        setEnabled(true);
+        break;
+      case MessageType.TAB_DEACTIVATED:
+        setEnabled(false);
+        break;
+    }
+  });
 
-    return resultStream;
-  } catch (error) {
-    interceptedCalls.delete(callId);
-    throw error;
-  }
+  // For debugging from the page console
+  window.KeddyIntegration = {
+    isEnabled: () => integrationEnabled,
+    activeSessions: () => Array.from(activeSessions.keys()),
+  };
+
+  sendToIsolated(MessageType.BRIDGE_HELLO);
 }
 
-// Listen for messages from ISOLATED content script via window.postMessage
-window.addEventListener('message', (event) => {
-  if (!isValidBridgeMessage(event.data)) return;
-
-  const { type, sessionId, origin, payload } = event.data;
-
-  switch (type) {
-    case MessageType.INTEGRATION_START:
-      // Website requested Keddy processing - acknowledged by getUserMedia interception
-      sendToIsolated(MessageType.INTEGRATION_STATE, sessionId, origin, {
-        status: 'integration_ready',
-      });
-      break;
-    case MessageType.TAB_ACTIVATED:
-      integrationEnabled = true;
-      sendToIsolated(MessageType.INTEGRATION_STATE, sessionId, origin, {
-        status: 'integration_active',
-      });
-      break;
-    case MessageType.TAB_DEACTIVATED:
-      integrationEnabled = false;
-      sendToIsolated(MessageType.INTEGRATION_STATE, sessionId, origin, {
-        status: 'integration_inactive',
-      });
-      break;
-    case MessageType.INTEGRATION_STOP:
-      stopProcessing(sessionId).catch(() => {});
-      break;
-    case 'KEDDY_SET_ASSET_URLS':
-      setAssetUrls(payload.wasmUrl, payload.workletUrl);
-      break;
-    default:
-      break;
-  }
-});
-
-// Install getUserMedia interception
-navigator.mediaDevices.getUserMedia = async (constraints) => {
-  return keddyGetUserMedia(constraints);
-};
-
-// Expose Keddy integration API on window for debugging
-window.KeddyIntegration = {
-  isActive: () => activeSessions.size > 0,
-  activeSessions: () => Array.from(activeSessions.keys()),
-  stopSession: (sessionId) => stopProcessing(sessionId),
-};
+// mediaDevices is missing on insecure (http) pages
+if (isSupportedOrigin(window.location.origin) && navigator.mediaDevices) install();

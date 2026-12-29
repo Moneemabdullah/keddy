@@ -1,33 +1,10 @@
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-:root {
-  --primary: #987CF6;
-  --primary-dark: #6D5EF6;
-  --accent-pink: #FFB6D5;
-  --accent-green: #7EE7C2;
-  --bg-light: #F6F7FB;
-  --bg-card: #FFFFFF;
-  --text-main: #2D2D44;
-  --text-muted: #6B7280;
-  --success: #7EE7C2;
-  --border: #E5E7EB;
-  --radius: 16px;
-  --shadow: 0 8px 24px rgba(152, 124, 246, 0.15);
-}
-
 body {
-  font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
-  background: var(--bg-light);
-  color: var(--text-main);
-  width: 600px;
-  min-height: 500px;
+  padding: 0 16px;
 }
 
 .options-page {
+  max-width: 640px;
+  margin: 0 auto;
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -39,9 +16,8 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  background: var(--bg-card);
+  background: var(--card);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
   border: 1px solid var(--border);
 }
 
@@ -60,30 +36,14 @@ body {
 .brand-name {
   font-size: 22px;
   font-weight: 800;
-  color: var(--primary-dark);
-}
-
-.back-to-popup {
-  font-size: 13px;
-  color: var(--primary);
-  text-decoration: none;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--primary);
-  transition: all 0.2s;
-}
-
-.back-to-popup:hover {
-  background: var(--primary);
-  color: #FFFFFF;
+  color: var(--brand);
 }
 
 .settings-nav {
   display: flex;
   gap: 8px;
   padding: 8px;
-  background: var(--bg-card);
+  background: var(--card);
   border-radius: var(--radius);
   border: 1px solid var(--border);
 }
@@ -94,7 +54,7 @@ body {
   border: none;
   border-radius: 10px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--muted);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -102,13 +62,13 @@ body {
 }
 
 .nav-item:hover {
-  background: #F3F4F6;
-  color: var(--text-main);
+  background: var(--track);
+  color: var(--text);
 }
 
 .nav-item.active {
   background: var(--primary);
-  color: #FFFFFF;
+  color: var(--on-primary);
   box-shadow: 0 2px 8px rgba(152, 124, 246, 0.3);
 }
 
@@ -129,14 +89,14 @@ body {
 .section-title {
   font-size: 18px;
   font-weight: 700;
-  color: var(--text-main);
+  color: var(--text);
   margin-bottom: 16px;
   padding-left: 4px;
 }
 
 .setting-item {
   padding: 14px 16px;
-  background: var(--bg-card);
+  background: var(--card);
   border-radius: var(--radius);
   border: 1px solid var(--border);
   margin-bottom: 12px;
@@ -147,7 +107,7 @@ body {
 
 .setting-label {
   font-size: 14px;
-  color: var(--text-main);
+  color: var(--text);
   font-weight: 500;
   flex: 1;
   cursor: pointer;
@@ -159,19 +119,19 @@ body {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--bg-light);
+  background: var(--field);
   font-size: 13px;
-  color: var(--text-main);
+  color: var(--text);
   cursor: pointer;
 }
 
 .setting-select:focus {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--brand);
 }
 
 .setting-note {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
   margin-top: 4px;
 }
 
@@ -185,8 +145,8 @@ body {
   padding: 10px 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--bg-card);
-  color: var(--text-main);
+  background: var(--card);
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -195,18 +155,18 @@ body {
 
 .theme-btn:hover {
   border-color: var(--primary);
-  color: var(--primary-dark);
+  color: var(--brand);
 }
 
 .theme-btn.active {
   background: var(--primary);
-  color: #FFFFFF;
+  color: var(--on-primary);
   border-color: var(--primary);
 }
 
 .about-card {
   padding: 20px;
-  background: var(--bg-card);
+  background: var(--card);
   border-radius: var(--radius);
   border: 1px solid var(--border);
 }
@@ -227,12 +187,12 @@ body {
 .about-name {
   font-size: 20px;
   font-weight: 800;
-  color: var(--primary-dark);
+  color: var(--brand);
 }
 
 .about-tagline {
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--muted);
 }
 
 .about-divider {
@@ -243,31 +203,39 @@ body {
 
 .about-version {
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--muted);
   margin-bottom: 8px;
 }
 
 .about-privacy {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--muted);
   font-style: italic;
 }
 
-.options-footer {
-  margin-top: auto;
-  padding: 16px 20px;
-  background: var(--bg-card);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+@media (prefers-reduced-motion: reduce) {
+  .settings-section {
+    animation: none;
+  }
+}
+
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  accent-color: var(--primary);
 }
 
 .saved-indicator {
-  font-size: 11px;
-  color: var(--success);
+  font-size: 13px;
   font-weight: 600;
-  opacity: 0.5;
-  transition: opacity 0.3s;
+  color: var(--good-text);
+}
+
+.about-licenses {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--brand);
 }

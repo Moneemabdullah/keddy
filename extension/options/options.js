@@ -2,6 +2,8 @@ import {
   STORAGE_KEYS,
   DEFAULT_SETTINGS,
 } from '../shared/constants.js';
+import { listMicrophones } from '../shared/devices.js';
+import { applyTheme } from '../shared/theme.js';
 
 const navItems = document.querySelectorAll('.nav-item');
 const sections = document.querySelectorAll('.settings-section');
@@ -23,9 +25,11 @@ function showSection(sectionId) {
   if (nav) nav.classList.add('active');
 }
 
+let savedTimeout;
 function markSaved() {
-  savedIndicator.style.opacity = '1';
-  setTimeout(() => { savedIndicator.style.opacity = '0.5'; }, 1500);
+  savedIndicator.textContent = 'Saved';
+  clearTimeout(savedTimeout);
+  savedTimeout = setTimeout(() => { savedIndicator.textContent = ''; }, 2000);
 }
 
 async function loadSettings() {
@@ -39,6 +43,7 @@ async function loadSettings() {
 }
 
 function applySettingsToUI() {
+  applyTheme(settings.theme);
   if (settingStartOnStart) settingStartOnStart.checked = settings.startOnBrowserStart || false;
   if (settingMonitorByDefault) settingMonitorByDefault.checked = settings.monitorByDefault || false;
   themeBtns.forEach((btn) => {
@@ -49,6 +54,7 @@ function applySettingsToUI() {
 async function saveSettings() {
   const newSettings = {
     ...settings,
+    defaultDeviceId: settingDefaultDevice.value,
     startOnBrowserStart: settingStartOnStart.checked,
     monitorByDefault: settingMonitorByDefault.checked,
     theme: document.querySelector('.theme-btn.active').dataset.theme,
@@ -64,13 +70,12 @@ async function saveSettings() {
 
 async function loadDevices() {
   try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const microphones = devices.filter((d) => d.kind === 'audioinput');
+    const microphones = await listMicrophones();
     settingDefaultDevice.innerHTML = '<option value="">Default microphone</option>';
-    microphones.forEach((dev, idx) => {
+    microphones.forEach((dev) => {
       const option = document.createElement('option');
       option.value = dev.deviceId;
-      option.textContent = dev.label || `Microphone ${idx + 1}`;
+      option.textContent = dev.label;
       settingDefaultDevice.append(option);
     });
     settingDefaultDevice.value = settings.defaultDeviceId || '';
@@ -87,13 +92,16 @@ themeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     themeBtns.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
+    applyTheme(btn.dataset.theme);
     saveSettings();
   });
 });
 
+settingDefaultDevice.addEventListener('change', saveSettings);
 settingStartOnStart.addEventListener('change', saveSettings);
 settingMonitorByDefault.addEventListener('change', saveSettings);
 
 showSection('general');
-loadSettings();
-loadDevices().catch(() => {});
+document.querySelector('#version').textContent = `Version ${chrome.runtime.getManifest().version}`;
+// Devices last: the saved microphone can only be selected once settings are loaded
+loadSettings().then(loadDevices);

@@ -1,0 +1,62 @@
+/* Colours for every Keddy page. shared/theme.js sets data-theme from settings. */
+:root {
+  color-scheme: light dark;
+  --primary: light-dark(#6D5EF6, #8B7CF8);
+  --primary-hover: light-dark(#5A4BE0, #9D90FA);
+  --on-primary: light-dark(#FFFFFF, #14131F);
+  --brand: light-dark(#6D5EF6, #B3A6FF);
+  --bg: light-dark(#F6F7FB, #16151F);
+  --card: light-dark(#FFFFFF, #211F2E);
+  --field: light-dark(#F6F7FB, #2B293A);
+  --track: light-dark(#ECEDF3, #343246);
+  --border: light-dark(#E5E7EB, #37344A);
+  --control: light-dark(#8A8FA0, #77748C);
+  --text: light-dark(#2D2D44, #F1F0F8);
+  --muted: light-dark(#5F6675, #ABA8BE);
+  --danger: light-dark(#D92D2D, #F27070);
+  --danger-hover: light-dark(#B92222, #F58A8A);
+  --good: light-dark(#0E9F6E, #4FD6A5);
+  --good-text: light-dark(#04684A, #7EE7C2);
+  --good-bg: light-dark(#E9FBF3, #17342B);
+  --info-text: light-dark(#1D4ED8, #A9C3FF);
+  --info-bg: light-dark(#EFF6FF, #1E2A45);
+  --error-text: light-dark(#B42318, #FFB0A8);
+  --error-bg: light-dark(#FEF2F2, #43211F);
+  --raw: #F59E0B;
+  --radius: 14px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  font-family: 'Fredoka', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

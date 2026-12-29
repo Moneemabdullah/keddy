@@ -4,15 +4,14 @@
   "version": "1.1.0",
   "description": "Your voice. Without the noise. AI-powered local noise cancellation for Chrome.",
   "icons": {
-    "16": "assets/keddy-logo.svg",
-    "48": "assets/keddy-logo.svg",
-    "128": "assets/keddy-logo.svg"
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
   },
   "permissions": [
     "offscreen",
-    "storage",
-    "notifications",
-    "scripting"
+    "storage"
   ],
   "host_permissions": [
     "*://meet.google.com/*",
@@ -23,15 +22,11 @@
     "service_worker": "background/service-worker.js",
     "type": "module"
   },
-  "offscreen_documents": [
-    "offscreen/offscreen.html"
-  ],
   "action": {
     "default_popup": "popup/popup.html",
     "default_icon": {
-      "16": "assets/keddy-logo.svg",
-      "48": "assets/keddy-logo.svg",
-      "128": "assets/keddy-logo.svg"
+      "16": "assets/icon-16.png",
+      "32": "assets/icon-32.png"
     },
     "default_title": "Keddy - Your voice. Without the noise."
   },
@@ -52,7 +47,7 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; wasm-unsafe-eval; connect-src 'self'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'"
   },
   "content_scripts": [
     {

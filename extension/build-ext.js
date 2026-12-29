@@ -2,6 +2,7 @@ import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { build } from 'vite';
 
 const __filename = fileURLToPath(import.meta.url);
 const extensionRoot = path.dirname(__filename);
@@ -13,7 +14,30 @@ console.log('🔨 Building Keddy extension...');
 console.log('📦 Running Vite build...');
 execSync('npx vite build', { cwd: extensionRoot, stdio: 'inherit' });
 
-// Step 2: Copy static files (HTML, CSS, assets, manifest)
+// Step 2: Bundle content scripts. Chrome loads them as classic scripts, so each
+// must be one self-contained file with no import statements.
+const contentScripts = {
+  'content/isolated-content.js': 'content/isolated-content.js',
+  'integration/main-world.js': 'integration/main-world-script.js',
+};
+for (const [output, input] of Object.entries(contentScripts)) {
+  await build({
+    configFile: false,
+    root: extensionRoot,
+    logLevel: 'warn',
+    build: {
+      outDir: distDir,
+      emptyOutDir: false,
+      rollupOptions: {
+        input: path.resolve(extensionRoot, input),
+        output: { format: 'iife', entryFileNames: output },
+      },
+    },
+  });
+  console.log(`✓ Bundled ${output}`);
+}
+
+// Step 3: Copy static files (HTML, CSS, assets, manifest)
 // Only copy non-JS files to avoid overwriting Vite's bundled output
 function copyStaticFiles(src, dest) {
   if (!fs.existsSync(src)) return;
@@ -56,6 +80,20 @@ copyStaticFiles(
   path.resolve(distDir, 'options')
 );
 console.log('✓ Copied options/');
+
+// Copy HTML from permission/
+copyStaticFiles(
+  path.resolve(extensionRoot, 'permission'),
+  path.resolve(distDir, 'permission')
+);
+console.log('✓ Copied permission/');
+
+// Copy shared theme.css
+copyStaticFiles(
+  path.resolve(extensionRoot, 'shared'),
+  path.resolve(distDir, 'shared')
+);
+console.log('✓ Copied shared/');
 
 // Copy assets (WASM, worklet, logo) - include JS files for worklet
 fs.cpSync(

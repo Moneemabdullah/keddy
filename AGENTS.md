@@ -11,13 +11,15 @@
 
 ```
 extension/                  (Phase 2 Chrome Extension)
-  manifest.json             # MV3: offscreen, storage, notifications, scripting perms
-  vite.config.js            # Multi-entry Vite build (6 entry points)
+  manifest.json             # MV3: offscreen + storage perms, host access for Meet/Zoom
+  vite.config.js            # Vite build for pages + service worker
   package.json              # Extension deps (vite)
-  build-ext.js              # Build script: Vite + static asset copy
+  build-ext.js              # Build script: Vite + IIFE content scripts + static copy
   background/
     service-worker.js       # Entry: imports background.js
     background.js           # Message router, offscreen + tab coordination
+    tab-sessions.js         # Tracks tabs with processed-mic sessions
+  permission/               # Tab that requests microphone access, then starts Keddy
   offscreen/
     offscreen.html          # Hosts standalone audio engine
     audio-engine.js         # Web Audio + RNNoise engine (standalone mode)
@@ -36,11 +38,17 @@ extension/                  (Phase 2 Chrome Extension)
   shared/
     constants.js            # SAMPLE_RATE=48000, integration constants
     messages.js             # Message type constants (+ integration types)
+    validation.js           # Supported origins + bridge message validation
+    theme.css, theme.js     # Light/dark colours for all extension pages
+    devices.js              # Microphone listing + permission check (pages only)
   assets/
     rnnoise.wasm            # RNNoise WASM binary
     rnnoise_simd.wasm       # SIMD variant
     rnnoiseWorklet.js       # AudioWorklet processor
-    keddy-logo.svg          # Keddy bear mascot
+    keddy-logo.svg          # Keddy bear mascot (source of icon-48/128.png)
+    keddy-logo-small.svg    # Simplified version (source of icon-16/32.png)
+    THIRD_PARTY_LICENSES.txt # Licences of bundled code; update with dependencies
+    icon-*.png              # Manifest icons; Chrome does not support SVG there
   dist/                     # Extension build output
   tests/
     test-message-validation.js   # Automated message validation tests
@@ -89,6 +97,7 @@ Verify the `@sapphi-red` API against official docs before changing imports; do n
 - `RnnoiseWorkletNode` with `wasmBinary` and `maxChannels: 1`
 - Raw and processed signals separate via `AnalyserNode` metering
 - Output through `MediaStreamAudioDestinationNode` for monitoring
+- Checks itself every second and reconnects if the microphone, processor or virtual mic stops; also renews everything after 5 quiet minutes
 - `stopEngine()` releases tracks, disconnects/destroys nodes, closes `AudioContext`
 - Offscreen document closed via `chrome.offscreen.closeDocument()` after Stop
 
@@ -97,7 +106,7 @@ Verify the `@sapphi-red` API against official docs before changing imports; do n
 - Intercepts `navigator.mediaDevices.getUserMedia` on supported origins (meet.google.com, zoom.us, *.zoom.us)
 - Creates own AudioContext @ 48kHz + RNNoise AudioWorklet for processing
 - Returns processed MediaStreamTrack + original video tracks to website
-- Avoids recursive interception (tracks Keddy-internal calls)
+- Falls back to the original microphone if processing fails; passes the raw mic through after Stop
 - MediaStream CANNOT be transferred from offscreen to content script — integration mode uses its own context
 
 ## Manifest Permissions (extension/manifest.json)
@@ -106,8 +115,6 @@ Verify the `@sapphi-red` API against official docs before changing imports; do n
 |------------|---------------|
 | `"offscreen"` | Required for `chrome.offscreen.createDocument()` / `closeDocument()` |
 | `"storage"` | Persistent settings via `chrome.storage.local` |
-| `"notifications"` | Optional: surface errors when popup closed |
-| `"scripting"` | Required for injecting integration scripts (Phase 3) |
 
 **`"microphone"` is NOT included** — not a valid MV3 manifest permission. Mic access via `getUserMedia()` + browser dialog only.
 
@@ -115,22 +122,22 @@ Verify the `@sapphi-red` API against official docs before changing imports; do n
 
 **Content scripts:** `content/isolated-content.js` declared in manifest with `world: "ISOLATED"`, `run_at: "document_start"`, `all_frames: true`.
 
-**MAIN-world script:** Injected via `chrome.scripting.executeScript` with `world: "MAIN"` (programmatic, from background).
+**MAIN-world script:** `integration/main-world.js` (built from `main-world-script.js`), declared in manifest with `world: "MAIN"`.
 
 ## Message Communication
 
 ### Popup ↔ Background (chrome.runtime.sendMessage)
 
 ```
-START { deviceId } | STOP | TOGGLE_MONITOR { enabled } | GET_DEVICES | GET_STATE
-STATE_UPDATE { running, raw?, clean? } | ERROR { message }
+START { deviceId } | STOP | TOGGLE_MONITOR { enabled } | GET_STATE
+STATE_UPDATE { running, integrationActive, raw?, clean? } | ERROR { message }
 ```
 
 ### Background ↔ Offscreen (runtime.connect port)
 
 ```
 OFFSCREEN_START { deviceId } | OFFSCREEN_STOP | OFFSCREEN_TOGGLE_MONITOR { enabled }
-OFFSCREEN_READY | OFFSCREEN_STOPPED | METER_UPDATE { raw, clean } | STATUS_CHANGE | ERROR
+OFFSCREEN_READY | OFFSCREEN_STOPPED | METER_UPDATE { raw, clean } | ERROR
 ```
 
 ### Background ↔ Content Script (chrome.runtime.sendMessage)
@@ -142,7 +149,8 @@ INTEGRATION_START | INTEGRATION_STOP | INTEGRATION_STATE | TAB_ACTIVATED | TAB_D
 ### MAIN-world ↔ ISOLATED Content Script (window.postMessage)
 
 ```
-Validated messages only: type, sessionId, origin, payload
+Validated messages only: source, type, sessionId, origin, payload
+BRIDGE_HELLO (MAIN → ISOLATED) | BRIDGE_CONFIG { active, wasmUrl, simdWasmUrl, workletUrl } (ISOLATED → MAIN)
 All messages validated for type, origin, session ID before forwarding
 ```
 

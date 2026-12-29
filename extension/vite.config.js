@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const extensionRoot = path.dirname(__filename);
 
+// Content scripts are not listed here: they need IIFE output, see build-ext.js.
 export default defineConfig({
   root: extensionRoot,
   base: '',
@@ -18,8 +19,7 @@ export default defineConfig({
         'offscreen/audio-engine': path.resolve(extensionRoot, 'offscreen/audio-engine.js'),
         'popup/popup': path.resolve(extensionRoot, 'popup/popup.js'),
         'options/options': path.resolve(extensionRoot, 'options/options.js'),
-        'content/isolated-content': path.resolve(extensionRoot, 'content/isolated-content.js'),
-        'integration/main-world': path.resolve(extensionRoot, 'integration/main-world-script.js'),
+        'permission/permission': path.resolve(extensionRoot, 'permission/permission.js'),
       },
       output: {
         entryFileNames: '[name].js',
