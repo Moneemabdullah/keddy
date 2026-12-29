@@ -93,22 +93,26 @@ The `build:ext` script runs `node build-ext.js` which:
 
 ### Extension Build Steps
 
-1. **Vite bundling** — Bundles JavaScript for six entry points:
+1. **Vite bundling** — Bundles the extension pages and service worker as ES modules:
    - `background/service-worker.js` → `dist/background/service-worker.js`
    - `offscreen/audio-engine.js` → `dist/offscreen/audio-engine.js`
    - `popup/popup.js` → `dist/popup/popup.js`
    - `options/options.js` → `dist/options/options.js`
+   - `permission/permission.js` → `dist/permission/permission.js`
+
+2. **Content scripts** — Bundled one by one as self-contained IIFE files, because Chrome does not load them as modules:
    - `content/isolated-content.js` → `dist/content/isolated-content.js` (ISOLATED world bridge)
    - `integration/main-world-script.js` → `dist/integration/main-world.js` (MAIN world interception)
 
-2. **Static file copy** — Copies non-JS source files to dist:
+3. **Static file copy** — Copies non-JS source files to dist:
    - `manifest.json` → `dist/manifest.json`
    - `popup/popup.html`, `popup/popup.css` → `dist/popup/`
    - `offscreen/offscreen.html` → `dist/offscreen/`
    - `options/options.html`, `options/options.css` → `dist/options/`
-   - `assets/*` → `dist/assets/` (WASM, worklet, logo)
+   - `permission/*` and `shared/theme.css`
+   - `assets/*` → `dist/assets/` (WASM, worklet, icons, licences)
 
-3. **Output** — `extension/dist/` is ready to load as an unpacked extension
+4. **Output** — `extension/dist/` is ready to load as an unpacked extension
 
 ### Build Output Structure
 
@@ -124,7 +128,12 @@ extension/dist/
   options/options.html
   options/options.js
   options/options.css
-  assets/keddy-logo.svg
+  permission/permission.html, permission.js, permission.css
+  content/isolated-content.js
+  integration/main-world.js
+  shared/theme.css
+  assets/icon-*.png, keddy-logo*.svg
+  assets/THIRD_PARTY_LICENSES.txt
   assets/rnnoise.wasm
   assets/rnnoise_simd.wasm
   assets/rnnoiseWorklet.js

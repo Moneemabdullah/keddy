@@ -12,14 +12,23 @@ All microphone audio processing happens **locally on your device**:
 
 1. Microphone audio is captured via `getUserMedia()` in the extension's offscreen document
 2. Audio is processed by RNNoise (compiled to WebAssembly) running in an `AudioWorklet`
-3. Processed audio is played back through a local `<audio>` element for monitoring
+3. Processed audio is played back locally only if you turn on **Hear myself**
 4. **No audio data is sent to any server**
 5. **No audio data is stored** to disk or `chrome.storage`
 6. **No audio data is shared** with any third party
 
+### Keddy Microphone for Desktop Apps (Linux, optional)
+
+If you install the optional virtual microphone (`scripts/keddy-virtual-mic.sh`), Keddy also plays processed audio into it while Keddy is on:
+
+- It works like any other microphone on your computer: **any app you allow to use "Keddy Microphone" can hear it**
+- What that app does with the audio is covered by that app's own privacy policy
+- The audio stays on your computer until an app you chose sends it; Keddy sends and stores nothing
+- Click **Stop** in Keddy, or uninstall the virtual microphone, to end this
+
 ### Integration Mode (Phase 3)
 
-When Keddy is integrated with a meeting website (Google Meet Web, Zoom Web coming soon):
+When Keddy is integrated with a meeting website (Google Meet or Zoom in the browser):
 
 1. Website calls `getUserMedia()` — Keddy intercepts in MAIN world
 2. Keddy captures the original microphone stream from the website's request
@@ -30,23 +39,24 @@ When Keddy is integrated with a meeting website (Google Meet Web, Zoom Web comin
 7. **No audio data is shared** with any third party
 8. **Video tracks are preserved** — only audio is processed; video passes through unchanged
 
-In both modes, all processing is local. Nothing is recorded, uploaded, or shared.
+In every mode, Keddy processes audio locally and does not record or upload it. The meeting site or app you use receives the processed audio, just as it would receive your normal microphone.
 
 ---
 
 ## Microphone Permission Usage
 
-Keddy requests microphone access **only when you click Start**:
+Keddy uses the microphone **only while it is on**. It turns on when you click Start, or when the browser starts if you enable that setting (off by default):
 
 - Permission is requested via the browser's native `getUserMedia()` dialog
 - Chrome displays a permission prompt — you must explicitly grant access
 - You can revoke permission at any time through Chrome's site settings
 - Keddy does not access the microphone when stopped
 - Microphone tracks are stopped and released when you click Stop
+- While on, Keddy may reconnect to the microphone by itself if it stops working, and after quiet periods
 
 ### No `microphone` Manifest Permission
 
-Manifest V3 does not have a `"microphone"` permission. Keddy does not declare one. Microphone access is handled entirely through the browser's standard `getUserMedia()` permission flow, which requires explicit user consent for each session.
+Manifest V3 does not have a `"microphone"` permission. Keddy does not declare one. Microphone access is handled entirely through the browser's standard `getUserMedia()` permission flow, which requires your explicit consent. Chrome remembers your choice until you change it.
 
 ---
 
@@ -55,7 +65,7 @@ Manifest V3 does not have a `"microphone"` permission. Keddy does not declare on
 | Data | Handling |
 |------|----------|
 | Raw microphone audio | Processed in memory only; never written to disk |
-| Processed audio | Played through local monitor; never saved |
+| Processed audio | Sent to the meeting site, Keddy Microphone or "Hear myself"; never saved |
 | Audio levels (RMS) | Computed in memory for meter display; never stored |
 | Audio context | Closed on Stop; all nodes destroyed |
 | Microphone stream | Tracks stopped on Stop |
@@ -70,7 +80,7 @@ Keddy does not upload audio to any server, cloud service, or third party.
 
 ### No Sharing
 
-Keddy does not share audio with any other extension, website, or application.
+Keddy does not share audio with anyone on its own. Processed audio goes only to the meeting site you are using, and to desktop apps where you choose Keddy Microphone.
 
 ---
 
@@ -81,7 +91,7 @@ Keddy uses `chrome.storage.local` **only for user settings**, not audio:
 | Setting | Stored? | Purpose |
 |---------|---------|---------|
 | Default microphone | Yes | Remember your preferred input device |
-| Monitor by default | Yes | Remember your monitoring preference |
+| Hear myself by default | Yes | Remember your monitoring preference |
 | Theme | Yes | Remember Light/Dark/Auto preference |
 | Start on browser start | Yes | Remember auto-start preference |
 | Audio data | **Never** | Not stored in any form |
@@ -109,7 +119,7 @@ All assets (WASM, worklet, logo, CSS) are bundled within the extension package a
 Keddy's manifest declares a restrictive CSP:
 
 ```
-script-src 'self'; object-src 'self'; wasm-unsafe-eval
+script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'
 ```
 
 This means:

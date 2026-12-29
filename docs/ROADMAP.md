@@ -38,7 +38,7 @@ A Chrome Extension (Manifest V3) that packages the RNNoise audio engine as a bro
 
 ### What Was Built
 
-- `extension/manifest.json` — Manifest V3 with `offscreen`, `storage`, `notifications` permissions
+- `extension/manifest.json` — Manifest V3 with `offscreen` and `storage` permissions
 - `extension/background/service-worker.js` — Extension lifecycle, message coordination
 - `extension/background/background.js` — Message router, offscreen document manager
 - `extension/offscreen/offscreen.html` + `audio-engine.js` — Web Audio + RNNoise in offscreen document
@@ -69,7 +69,7 @@ Phase 3 introduces website-specific microphone integration using content scripts
 
 ### What Was Built
 
-- `extension/manifest.json` — Added `scripting` permission, host permissions for `meet.google.com`, `zoom.us`, `*.zoom.us`
+- `extension/manifest.json` — Added content scripts and host permissions for `meet.google.com`, `zoom.us`, `*.zoom.us`
 - `extension/content/isolated-content.js` — ISOLATED-world content script (message validation bridge)
 - `extension/integration/main-world-script.js` — MAIN-world script (getUserMedia interception + RNNoise processing)
 - `extension/background/background.js` — Extended with tab coordination, integration start/stop/state messages
@@ -77,6 +77,7 @@ Phase 3 introduces website-specific microphone integration using content scripts
 - `extension/popup/popup.html/js/css` — Integration status indicator
 - `extension/tests/test-message-validation.js` — Message validation tests
 - `extension/tests/test-session-management.js` — Session management tests
+- `scripts/keddy-virtual-mic.sh` — "Keddy Microphone" for desktop apps (Linux with PipeWire)
 
 ### Architecture
 
@@ -102,7 +103,7 @@ Communication: MAIN-world script → window.postMessage → ISOLATED content scr
 ### Target Platforms
 
 1. Google Meet (first) — Architecture implemented, real meeting testing pending
-2. Zoom Web (investigation) — Host permissions declared, not yet tested
+2. Zoom Web (investigation) — Implemented, real meeting testing pending
 
 ### Security
 
@@ -116,8 +117,8 @@ Communication: MAIN-world script → window.postMessage → ISOLATED content scr
 
 | Test | Status |
 |------|--------|
-| Automated message validation tests | ✅ 21 passed |
-| Automated session management tests | ✅ 12 passed |
+| Automated message validation tests | ✅ 25 passed |
+| Automated session management tests | ✅ 6 passed |
 | Google Meet interception (real meeting) | ⬜ Not tested |
 | Google Meet actual meeting | ⬜ Not tested |
 | Zoom Web interception | ⬜ Not tested |

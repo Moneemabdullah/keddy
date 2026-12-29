@@ -27,14 +27,16 @@ A lightweight, privacy-focused Chrome extension for real-time microphone noise s
 ## Features
 
 - **Real-time noise cancellation** powered by RNNoise AI
-- **Monitor your audio** — hear the processed output in real time
+- **Hear myself** — hear the processed output in real time
 - **100% local & private** — your audio stays on your device
 - **Lightweight & fast** — low CPU usage, high performance
 - **Microphone device selection** — choose your input device
 - **Start/Stop control** — enable noise cancellation when you need it
 - **Input/output level meters** — see raw vs processed audio levels
 - **Persistent settings** — preferences saved across sessions
-- **Website integration (Phase 3)** — route processed microphone audio to Google Meet Web (Zoom Web coming soon)
+- **Website integration (Phase 3)** — route processed microphone audio to Google Meet and Zoom in the browser
+- **Desktop apps on Linux** — use the optional "Keddy Microphone" in Zoom and other apps
+- **Self-healing** — reconnects if the microphone stops during a call
 - **Content script bridge** — ISOLATED + MAIN world architecture for getUserMedia interception
 
 ---
@@ -171,9 +173,19 @@ The extension build:
 1. **Open the popup** — Click the Keddy icon in your Chrome toolbar
 2. **Select microphone** — Choose your input device from the dropdown (optional)
 3. **Start processing** — Click the **Start** button and grant microphone permission when prompted
-4. **Monitor audio** — Enable the **Monitor** toggle to hear processed audio (headphones recommended)
-5. **Watch meters** — Compare Raw Input vs Processed Output levels
+4. **Monitor audio** — Turn on **Hear myself** to hear processed audio (headphones recommended)
+5. **Watch meters** — Compare the levels before and after noise cancellation
 6. **Stop** — Click **Stop** to release the microphone and audio resources
+
+### Zoom Desktop and Other Desktop Apps (Linux)
+
+A Chrome extension cannot reach desktop apps directly, so Keddy can feed a virtual microphone instead. This needs PipeWire.
+
+1. Run `scripts/keddy-virtual-mic.sh install` once. It stays installed after a reboot.
+2. Click **Start** in Keddy and keep Chrome open during the call.
+3. In the app's audio settings, choose **Keddy Microphone**. In Zoom, leave the speaker on your headphones, not "Keddy Output".
+
+To remove it, run `scripts/keddy-virtual-mic.sh uninstall`.
 
 ### Privacy Notice
 
@@ -185,11 +197,11 @@ Keddy never stores, uploads, or shares your audio. All processing happens locall
 
 | Limitation | Details |
 |------------|---------|
-| **No Meet/Zoom integration (standalone only)** | Website integration is in development (Phase 3). Standalone mode processes audio locally but does not yet inject into meeting websites. |
+| **Start Keddy before joining** | A meeting that already has your microphone must be refreshed after you click Start. |
+| **Desktop apps: Linux only** | Needs PipeWire and the virtual microphone script. |
+| **Real meetings not fully tested** | Meet and Zoom integration has been tested in a browser with simulated microphones and stand-in pages. |
 | **Headphones required for monitoring** | Monitoring through speakers near the microphone may cause acoustic feedback/howling. |
 | **48 kHz sample rate required** | RNNoise requires 48 kHz. Some browser/device combinations may not honor this. |
-| **localhost-style permission** | Microphone access requires user gesture (click Start) each session. |
-| **Manual testing only** | Runtime audio quality has not been validated with a physical microphone in this environment. |
 
 ---
 
@@ -199,7 +211,7 @@ Keddy never stores, uploads, or shares your audio. All processing happens locall
 |-------|-------|
 | **Phase 1** | RNNoise audio engine (web test bench) — Complete |
 | **Phase 2** | Chrome Extension foundation (current) — Complete |
-| **Phase 3** | Google Meet and Zoom Web integration via content scripts + getUserMedia interception |
+| **Phase 3** | Google Meet and Zoom integration (in progress) via content scripts + getUserMedia interception |
 | **Phase 4** | Compatibility and performance optimization |
 | **Phase 5** | Release and distribution |
 
@@ -221,4 +233,4 @@ See `docs/ROADMAP.md` for detailed roadmap.
 
 ## License
 
-MIT License — see `LICENSE` file for details.
+MIT License — see `LICENSE` file for details. Bundled third-party code is listed in `extension/assets/THIRD_PARTY_LICENSES.txt`.

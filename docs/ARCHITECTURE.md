@@ -70,7 +70,7 @@ graph TB
 |---------------|---------|
 | Extension lifecycle | `onInstalled` initializes default settings; `onSuspend` resets in-memory state |
 | Offscreen document management | Creates (`USER_MEDIA` reason) and closes offscreen document on Start/Stop |
-| Message router | Routes `START`, `STOP`, `TOGGLE_MONITOR`, `GET_DEVICES`, `GET_STATE` from popup to offscreen |
+| Message router | Routes `START`, `STOP`, `TOGGLE_MONITOR`, `GET_STATE` from popup to offscreen |
 | Port connection | Accepts `runtime.connect` from offscreen document (`name: 'offscreen-audio'`) |
 | Settings persistence | Reads/writes via `chrome.storage.local` |
 | State tracking | Tracks `isProcessing`, `currentDeviceId`, `offscreenPort` in memory |
@@ -96,7 +96,7 @@ graph TB
 | Responsibility | Details |
 |---------------|---------|
 | Start/Stop control | Sends `START`/`STOP` messages to background |
-| Microphone selection | Calls `GET_DEVICES`, displays dropdown, sends selected `deviceId` with `START` |
+| Microphone selection | Lists devices via `shared/devices.js`, displays dropdown, sends selected `deviceId` with `START` |
 | Monitoring toggle | Sends `TOGGLE_MONITOR { enabled }` to background |
 | Meters | Displays raw/clean percentage bars updated via `STATE_UPDATE` messages |
 | Status | Shows Active/Stopped state, success/error messages |
@@ -222,7 +222,6 @@ flowchart LR
 | `START` | Popup → Background | Request to start processing with optional `deviceId` |
 | `STOP` | Popup → Background | Request to stop processing and release resources |
 | `TOGGLE_MONITOR` | Popup → Background | Enable/disable monitor playback |
-| `GET_DEVICES` | Popup → Background | Enumerate available microphones |
 | `GET_STATE` | Popup → Background | Query current processing state |
 | `OFFSCREEN_START` | Background → Offscreen | Start audio engine with device ID |
 | `OFFSCREEN_STOP` | Background → Offscreen | Stop audio engine |
@@ -230,7 +229,7 @@ flowchart LR
 | `OFFSCREEN_READY` | Offscreen → Background | Audio engine initialized successfully |
 | `OFFSCREEN_STOPPED` | Offscreen → Background | Audio engine stopped and resources released |
 | `METER_UPDATE` | Offscreen → Background | 10 Hz RMS level updates `{ raw, clean }` |
-| `STATUS_CHANGE` | Background → Popup | Processing state change `{ running, raw?, clean? }` |
+| `STATE_UPDATE` | Background → Popup | Processing state change `{ running, raw?, clean? }` |
 | `ERROR` | Offscreen/Background → Popup | Error message |
 
 ### Communication Channels
@@ -266,7 +265,7 @@ sequenceDiagram
     O->>Mon: pause(), srcObject = null
     O->>B: OFFSCREEN_STOPPED
     B->>O: chrome.offscreen.closeDocument()
-    B->>P: STATUS_CHANGE { running: false }
+    B->>P: STATE_UPDATE { running: false }
 ```
 
 ### Cleanup Checklist

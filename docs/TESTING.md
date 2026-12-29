@@ -255,7 +255,7 @@ node extension/tests/test-message-validation.js
 node extension/tests/test-session-management.js
 ```
 
-**Verified:** 21 message validation tests passed, 12 session management tests passed.
+**Verified:** 25 message validation tests passed, 6 session management tests passed.
 
 ### Manual Testing (Phase 3 Integration)
 
