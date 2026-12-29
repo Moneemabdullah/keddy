@@ -4,9 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "build:ext": "node build-ext.js"
+    "build:ext": "node build-ext.js",
+    "test": "node tests/test-message-validation.js && node tests/test-session-management.js",
+    "check:build": "node tests/check-build.js",
+    "test:e2e": "node --test tests/e2e/browser.test.js"
   },
   "devDependencies": {
+    "playwright": "^1.66.1",
     "vite": "^6.4.1"
   }
 }

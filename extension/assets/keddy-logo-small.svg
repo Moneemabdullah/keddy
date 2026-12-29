@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Simplified for 16px and 32px: no thin lines -->
+  <rect width="32" height="32" rx="7" fill="#6D5EF6" />
+  <circle cx="9" cy="9" r="5" fill="#FFFFFF" />
+  <circle cx="23" cy="9" r="5" fill="#FFFFFF" />
+  <circle cx="16" cy="18" r="11" fill="#FFFFFF" />
+  <rect x="2" y="13" width="6" height="11" rx="3" fill="#2D2D44" />
+  <rect x="24" y="13" width="6" height="11" rx="3" fill="#2D2D44" />
+  <rect x="11" y="15" width="3" height="4" rx="1.500" fill="#2D2D44" />
+  <rect x="18" y="15" width="3" height="4" rx="1.500" fill="#2D2D44" />
+  <rect x="14" y="21" width="4" height="3" rx="1.500" fill="#2D2D44" />
+</svg>

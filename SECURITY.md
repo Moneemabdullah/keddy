@@ -38,17 +38,16 @@ Keddy processes microphone audio locally and never uploads or shares your audio.
 Keddy declares only the minimum required permissions:
 - `offscreen` — Required for AudioWorklet / Web Audio API in offscreen document
 - `storage` — Persistent user settings via chrome.storage.local
-- `notifications` — Optional error notifications
 
 **No `"microphone"` permission** — not valid in Manifest V3. Microphone access is handled via `getUserMedia()` + browser permission dialog.
 
-**No `host_permissions`** — Keddy does not access any websites.
+**Host permissions** — `meet.google.com`, `zoom.us` and `*.zoom.us` only.
 
-**No content scripts** — No injection into websites.
+**Content scripts** — On those sites only, Keddy replaces `getUserMedia` so the site receives processed microphone audio while Keddy is on. It does not read page content.
 
 ### Content Security Policy
 ```
-script-src 'self'; object-src 'self'; wasm-unsafe-eval
+script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'
 ```
 
 ### Dependency Security

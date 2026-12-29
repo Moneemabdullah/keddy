@@ -47,7 +47,10 @@ pnpm build:ext
 3. **Build and test**:
    ```bash
    pnpm build
-   cd extension && pnpm build:ext
+   cd extension
+   pnpm build:ext && pnpm test && pnpm check:build
+   pnpm exec playwright install chromium   # once
+   pnpm test:e2e
    ```
 
 4. **Commit with conventional commits**:
@@ -78,7 +81,7 @@ Use conventional commits:
 ## Pull Request Process
 
 1. Open a PR against `main`
-2. Ensure CI passes (both Phase 1 and Phase 2 builds)
+2. Ensure CI passes (builds, unit tests and browser tests)
 3. Ensure `pnpm build` and `pnpm build:ext` pass locally
 4. Request review from maintainers
 5. Address review feedback

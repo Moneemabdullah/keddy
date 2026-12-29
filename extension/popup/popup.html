@@ -4,77 +4,71 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Keddy</title>
+    <link rel="stylesheet" href="../shared/theme.css" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <div class="popup">
       <header class="header">
-        <div class="brand">
-          <img src="../assets/keddy-logo.svg" alt="Keddy" class="logo" />
-          <span class="brand-name">Keddy</span>
-        </div>
-        <div class="status-indicator">
-          <span class="status-dot"></span>
-          <span class="status-text" id="statusText">Stopped</span>
-        </div>
+        <img src="../assets/keddy-logo.svg" alt="" class="logo" />
+        <span class="brand-name">Keddy</span>
+        <span class="status-badge" id="statusBadge" role="status">
+          <span class="dot"></span>
+          <span id="badgeText">Off</span>
+        </span>
+        <a href="../options/options.html" target="_blank" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+        </a>
       </header>
 
       <button id="startStopBtn" class="btn-primary">
-        <span id="btnIcon">⏻</span>
         <span id="btnLabel">Start</span>
       </button>
 
-      <div class="status-badge" id="statusBadge">
-        <span class="badge-dot"></span>
-        <span id="badgeText">Noise cancellation is OFF</span>
-      </div>
-
-      <div class="mic-section">
-        <label class="mic-label">
-          <span class="mic-icon">🎤</span>
-          Microphone
-        </label>
-        <select id="deviceSelect" class="device-select">
-          <option value="">Default microphone</option>
-        </select>
-      </div>
-
-      <div class="monitor-section">
-        <label class="monitor-label" for="monitorToggle">
-          <span class="monitor-icon">🔊</span>
-          Monitor
-        </label>
-        <input type="checkbox" id="monitorToggle" class="monitor-toggle" disabled />
-        <span class="monitor-hint">Use headphones</span>
-      </div>
-
-      <div class="meters">
-        <div class="meter-card">
-          <div class="meter-header">
-            <span class="meter-title">Raw Input</span>
-            <span class="meter-value" id="rawValue">0%</span>
-          </div>
-          <div class="meter-track">
-            <div id="rawBar" class="meter-fill meter-fill-raw"></div>
-          </div>
-        </div>
-        <div class="meter-card">
-          <div class="meter-header">
-            <span class="meter-title">Processed Output</span>
-            <span class="meter-value" id="cleanValue">0%</span>
-          </div>
-          <div class="meter-track">
-            <div id="cleanBar" class="meter-fill meter-fill-clean"></div>
-          </div>
-        </div>
-      </div>
-
       <div class="message" id="message" role="status"></div>
 
-      <footer class="footer">
-        <span class="privacy-text">Keddy never stores, uploads, or shares your audio.</span>
-        <a href="options/options.html" class="settings-link">⚙ Settings</a>
-      </footer>
+      <section class="card">
+        <label class="label" for="deviceSelect">Microphone</label>
+        <div class="device-row">
+          <select id="deviceSelect" class="device-select">
+            <option value="">Default microphone</option>
+          </select>
+          <button id="refreshDevicesBtn" class="icon-btn" title="Refresh microphones" aria-label="Refresh microphones">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6" /></svg>
+          </button>
+        </div>
+
+        <div class="meter">
+          <span>Before</span>
+          <div class="meter-track"><div id="rawBar" class="meter-fill meter-fill-raw"></div></div>
+          <span class="meter-value" id="rawValue">0%</span>
+        </div>
+        <div class="meter">
+          <span>After</span>
+          <div class="meter-track"><div id="cleanBar" class="meter-fill meter-fill-clean"></div></div>
+          <span class="meter-value" id="cleanValue">0%</span>
+        </div>
+      </section>
+
+      <section class="card toggle-row">
+        <label for="monitorToggle">
+          <span class="label">Hear myself</span>
+          <span class="hint" id="monitorHint">Start Keddy to use this</span>
+        </label>
+        <input type="checkbox" role="switch" id="monitorToggle" class="switch" disabled />
+      </section>
+
+      <section class="card connections" id="connections" hidden>
+        <div class="connection" id="integrationStatus" hidden>
+          <span class="dot"></span>Active in your browser call
+        </div>
+        <div class="connection" id="virtualMicStatus" hidden>
+          <span class="dot"></span>
+          <span>Desktop apps: choose <strong>Keddy Microphone</strong></span>
+        </div>
+      </section>
+
+      <footer class="footer">Your audio is never stored, uploaded or shared.</footer>
     </div>
     <script type="module" src="popup.js"></script>
   </body>

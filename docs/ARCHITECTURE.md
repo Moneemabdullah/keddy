@@ -70,7 +70,7 @@ graph TB
 |---------------|---------|
 | Extension lifecycle | `onInstalled` initializes default settings; `onSuspend` resets in-memory state |
 | Offscreen document management | Creates (`USER_MEDIA` reason) and closes offscreen document on Start/Stop |
-| Message router | Routes `START`, `STOP`, `TOGGLE_MONITOR`, `GET_DEVICES`, `GET_STATE` from popup to offscreen |
+| Message router | Routes `START`, `STOP`, `TOGGLE_MONITOR`, `GET_STATE` from popup to offscreen |
 | Port connection | Accepts `runtime.connect` from offscreen document (`name: 'offscreen-audio'`) |
 | Settings persistence | Reads/writes via `chrome.storage.local` |
 | State tracking | Tracks `isProcessing`, `currentDeviceId`, `offscreenPort` in memory |
@@ -96,7 +96,7 @@ graph TB
 | Responsibility | Details |
 |---------------|---------|
 | Start/Stop control | Sends `START`/`STOP` messages to background |
-| Microphone selection | Calls `GET_DEVICES`, displays dropdown, sends selected `deviceId` with `START` |
+| Microphone selection | Lists devices via `shared/devices.js`, displays dropdown, sends selected `deviceId` with `START` |
 | Monitoring toggle | Sends `TOGGLE_MONITOR { enabled }` to background |
 | Meters | Displays raw/clean percentage bars updated via `STATE_UPDATE` messages |
 | Status | Shows Active/Stopped state, success/error messages |
@@ -222,7 +222,6 @@ flowchart LR
 | `START` | Popup → Background | Request to start processing with optional `deviceId` |
 | `STOP` | Popup → Background | Request to stop processing and release resources |
 | `TOGGLE_MONITOR` | Popup → Background | Enable/disable monitor playback |
-| `GET_DEVICES` | Popup → Background | Enumerate available microphones |
 | `GET_STATE` | Popup → Background | Query current processing state |
 | `OFFSCREEN_START` | Background → Offscreen | Start audio engine with device ID |
 | `OFFSCREEN_STOP` | Background → Offscreen | Stop audio engine |
@@ -230,7 +229,7 @@ flowchart LR
 | `OFFSCREEN_READY` | Offscreen → Background | Audio engine initialized successfully |
 | `OFFSCREEN_STOPPED` | Offscreen → Background | Audio engine stopped and resources released |
 | `METER_UPDATE` | Offscreen → Background | 10 Hz RMS level updates `{ raw, clean }` |
-| `STATUS_CHANGE` | Background → Popup | Processing state change `{ running, raw?, clean? }` |
+| `STATE_UPDATE` | Background → Popup | Processing state change `{ running, raw?, clean? }` |
 | `ERROR` | Offscreen/Background → Popup | Error message |
 
 ### Communication Channels
@@ -266,7 +265,7 @@ sequenceDiagram
     O->>Mon: pause(), srcObject = null
     O->>B: OFFSCREEN_STOPPED
     B->>O: chrome.offscreen.closeDocument()
-    B->>P: STATUS_CHANGE { running: false }
+    B->>P: STATE_UPDATE { running: false }
 ```
 
 ### Cleanup Checklist
@@ -287,11 +286,148 @@ The service worker's `onSuspend` handler resets in-memory state (`isProcessing`,
 
 ---
 
-## Security and Privacy
+## Phase 3: Website Integration Architecture
 
-- **No network access** for audio — all processing is local
-- **No `microphone` manifest permission** — not valid in MV3; access via `getUserMedia()` + browser dialog
-- **No content scripts** — no injection into websites
-- **No `host_permissions`** — extension does not access any websites
-- **WASM and worklet bundled locally** — no remote code loading
+Keddy Phase 3 adds website-specific microphone integration for Google Meet Web (Zoom Web coming soon). The integration uses a two-world architecture to work within Chrome Extension Manifest V3 constraints.
+
+### Integration Component Diagram
+
+```mermaid
+graph TB
+    subgraph Website["Website (Meet / Zoom Web)"]
+        WGU[getUserMedia call]
+        WM[Main World Script]
+        WV[Video tracks preserved]
+    end
+
+    subgraph CS["ISOLATED Content Script (content/isolated-content.js)"]
+        CB[Message validation]
+        CBR[chrome.runtime bridge]
+    end
+
+    subgraph BG["Background Service Worker"]
+        BR[Message router]
+        BT[Tab coordination]
+        BO[Offscreen doc manager]
+    end
+
+    subgraph OS["Offscreen Document (standalone mode)"]
+        OA[AudioContext 48kHz]
+        ORN[RNNoise WorkletNode]
+    end
+
+    subgraph IC["Integration Mode (MAIN world)"]
+        IAC[AudioContext 48kHz]
+        IRN[RNNoise AudioWorklet]
+        IMD[MediaStreamDestination]
+    end
+
+    WGU --> WM
+    WM -->|window.postMessage| CB
+    CB -->|chrome.runtime.sendMessage| BR
+    BR --> BT
+    BT --> BO
+    WM -->|intercept| WV
+    WM -->|process| IAC
+    IAC --> IRN
+    IRN --> IMD
+    IMD -->|processed track| WGU
+```
+
+### Component Responsibilities (Integration)
+
+#### MAIN-world Integration Script (`integration/main-world-script.js`)
+
+| Responsibility | Details |
+|---------------|---------|
+| `getUserMedia` interception | Monkey-patches `navigator.mediaDevices.getUserMedia` on supported origins |
+| Audio processing | Creates AudioContext + RNNoise AudioWorklet for processed audio |
+| Stream construction | Combines processed audio track + original video tracks |
+| Recursion prevention | Tracks Keddy-internal getUserMedia calls to avoid loops |
+| Session management | Tracks active processing sessions per tab/frame |
+
+**Does NOT:** Use `chrome.runtime` APIs directly (communicates via `window.postMessage` to ISOLATED content script)
+
+#### ISOLATED-world Content Script (`content/isolated-content.js`)
+
+| Responsibility | Details |
+|---------------|---------|
+| Message validation | Validates window.postMessage payloads for type, origin, session ID |
+| Origin filtering | Only accepts messages from `meet.google.com`, `zoom.us`, `*.zoom.us` |
+| Background bridge | Forwards validated messages to background via `chrome.runtime.sendMessage` |
+| Session tracking | Tracks active sessions to prevent cross-tab leakage |
+
+**Does NOT:** Access page's `getUserMedia` directly (isolated world restriction)
+
+#### Background Service Worker (Integration Extensions)
+
+| Responsibility | Details |
+|---------------|---------|
+| Tab coordination | Tracks which tabs have Keddy integration active |
+| Session management | Maps session IDs to tab IDs and origins |
+| Content script notification | Sends `TAB_ACTIVATED`/`TAB_DEACTIVATED` to content scripts |
+| Offscreen management | Creates/closes offscreen document for standalone mode |
+
+---
+
+### Integration Mode Audio Pipeline
+
+```
+Original getUserMedia request (website)
+        │
+        ▼
+MAIN-world script intercepts
+        │
+        ▼
+Original getUserMedia (captures microphone)
+        │
+        ▼
+AudioContext @ 48kHz
+        │
+        ▼
+MediaStreamSource
+        │
+        ▼
+RNNoise AudioWorkletNode
+        │
+        ▼
+MediaStreamAudioDestinationNode
+        │
+        ▼
+Processed MediaStreamTrack
+        │
+        ▼
+Combined with original video tracks
+        │
+        ▼
+Returned to website as MediaStream
+```
+
+### Pipeline Rules
+
+1. **Original video tracks preserved** — Video tracks from the original stream are passed through unchanged
+2. **No recursive interception** — Keddy-internal getUserMedia calls bypass the interceptor
+3. **Multiple getUserMedia calls** — Each call gets its own processing session
+4. **Multiple tabs/frames** — Each tab/frame gets independent processing
+5. **Cleanup on stop** — All AudioContext nodes, tracks, and streams are released
+
+### Message Communication (Integration)
+
+| Type | Direction | Description |
+|------|-----------|-------------|
+| `INTEGRATION_START` | Content → Background | Website wants Keddy processing |
+| `INTEGRATION_STOP` | Content → Background | Website no longer needs processing |
+| `INTEGRATION_STATE` | Background → Content | Keddy processing available/not available |
+| `TAB_ACTIVATED` | Background → Content | Notify content script Keddy is active in this tab |
+| `TAB_DEACTIVATED` | Background → Content | Notify content script Keddy is inactive |
+| `INTEGRATION_ERROR` | Content → Background | Integration error |
+
+### Security and Privacy (Integration)
+
+- **Minimum host permissions** — Only `meet.google.com`, `zoom.us`, `*.zoom.us`
+- **No broad Google host access** — Limited to meeting domains only
+- **No allFrames without proof** — Frames injected only on supported origins
+- **No audio recording/upload** — Processing is local, no audio leaves the device
+- **User consent preserved** — Website's own `getUserMedia` permission dialog still appears
 - **Content Security Policy** — `script-src 'self'; object-src 'self'; wasm-unsafe-eval`
+

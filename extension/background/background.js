@@ -1,235 +1,255 @@
-import {
-  MessageType,
-} from '../shared/messages.js';
+import { MessageType, Target } from '../shared/messages.js';
 import {
   STORAGE_KEYS,
   DEFAULT_SETTINGS,
+  ENGINE_START_TIMEOUT_MS,
+  OFFSCREEN_DOC_PATH,
 } from '../shared/constants.js';
+import { isSupportedOrigin } from '../shared/validation.js';
+import {
+  addSession,
+  removeSession,
+  removeTab,
+  getActiveTabs,
+} from './tab-sessions.js';
 
 let offscreenPort = null;
-let offscreenUrl = null;
-let isProcessing = false;
+let isProcessing = false; // true only once the engine has reported OFFSCREEN_READY
 let currentDeviceId = null;
-let portReadyPromise = null;
-let portReadyResolve = null;
+let monitorEnabled = false;
+let startPromise = null; // in-flight start, shared by concurrent START messages
+let pendingStart = null; // { resolve, reject } settled by the offscreen engine
 
-async function ensureOffscreenDocument() {
-  const existing = await chrome.offscreen.hasDocument();
-  if (existing) {
-    offscreenUrl = chrome.runtime.getURL('/offscreen/offscreen.html');
-    return;
-  }
-
-  offscreenUrl = chrome.runtime.getURL('/offscreen/offscreen.html');
-  await chrome.offscreen.createDocument({
-    url: '/offscreen/offscreen.html',
-    reasons: ['USER_MEDIA'],
-    justification: 'Keddy runs the RNNoise audio engine locally for microphone noise suppression.',
-  });
-}
+// --- Offscreen document (standalone engine) ---
 
 async function closeOffscreenDocument() {
+  offscreenPort = null;
   try {
     await chrome.offscreen.closeDocument();
-  } catch (e) {
-    // Document may already be closed
+  } catch {
+    // No document open
   }
-  offscreenPort = null;
-  offscreenUrl = null;
-  portReadyPromise = null;
-  portReadyResolve = null;
 }
 
-async function waitForPort(timeoutMs = 10000) {
-  if (offscreenPort) return offscreenPort;
-  if (!portReadyPromise) {
-    portReadyPromise = new Promise((resolve) => {
-      portReadyResolve = resolve;
-    });
-  }
-  const timeout = new Promise((_, reject) => {
-    setTimeout(() => reject(new Error('Offscreen document did not connect')), timeoutMs);
+// Open the engine page and resolve once it reports the microphone is running.
+async function startEngine(deviceId) {
+  // A leftover document has no usable port, so always start from a fresh one
+  await closeOffscreenDocument();
+
+  let timeoutId;
+  const ready = new Promise((resolve, reject) => {
+    pendingStart = { resolve, reject };
+    timeoutId = setTimeout(
+      () => reject(new Error('The audio engine did not respond. Please try again.')),
+      ENGINE_START_TIMEOUT_MS
+    );
   });
-  return Promise.race([portReadyPromise, timeout]);
-}
+  ready.catch(() => {}); // may reject before it is awaited below
 
-function setOffscreenPort(port) {
-  offscreenPort = port;
-  if (portReadyResolve) {
-    portReadyResolve(port);
-    portReadyResolve = null;
-    portReadyPromise = null;
-  }
-}
-
-async function sendToOffscreen(message) {
-  if (!offscreenPort) {
-    await waitForPort();
-  }
-  if (!offscreenPort) {
-    throw new Error('Offscreen document not connected');
-  }
-  offscreenPort.postMessage(message);
-}
-
-async function handleStart(message) {
-  if (isProcessing) return { status: 'already_running' };
-
+  currentDeviceId = deviceId || null;
   try {
-    await ensureOffscreenDocument();
-    const { deviceId } = message;
-    currentDeviceId = deviceId || undefined;
-
-    // Wait for offscreen document to connect its port (it connects on load)
-    await waitForPort();
-
-    isProcessing = true;
-    await sendToOffscreen({
-      type: MessageType.OFFSCREEN_START,
-      deviceId: currentDeviceId,
+    // The document connects back on load; onConnect then sends OFFSCREEN_START
+    await chrome.offscreen.createDocument({
+      url: OFFSCREEN_DOC_PATH,
+      reasons: ['USER_MEDIA'],
+      justification: 'Keddy runs the RNNoise audio engine locally for microphone noise suppression.',
     });
-
-    return { status: 'started' };
-  } catch (error) {
-    isProcessing = false;
-    currentDeviceId = null;
-    await closeOffscreenDocument();
-    return { status: 'error', error: error.message };
+    await ready;
+  } finally {
+    clearTimeout(timeoutId);
+    pendingStart = null;
   }
+}
+
+function resetEngineState() {
+  isProcessing = false;
+  currentDeviceId = null;
+  monitorEnabled = false;
+}
+
+// --- Notifications ---
+
+function notifyPopup(message) {
+  chrome.runtime.sendMessage(message).catch(() => {}); // popup may be closed
+}
+
+function notifyState(extra = {}) {
+  notifyPopup({
+    type: MessageType.STATE_UPDATE,
+    running: isProcessing,
+    integrationActive: isProcessing && getActiveTabs().length > 0,
+    monitorEnabled,
+    ...extra,
+  });
+}
+
+// Tell every supported tab whether to process microphones
+async function broadcastToTabs(type) {
+  const tabs = await chrome.tabs.query({});
+  for (const tab of tabs) {
+    if (!tab.id || !tab.url || !isSupportedOrigin(new URL(tab.url).origin)) continue;
+    // Fails for tabs opened before the extension was installed; they need a refresh
+    chrome.tabs.sendMessage(tab.id, { type, target: Target.CONTENT }).catch(() => {});
+  }
+}
+
+async function loadSettings() {
+  const stored = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
+  return { ...DEFAULT_SETTINGS, ...stored[STORAGE_KEYS.SETTINGS] };
+}
+
+// --- Message handlers ---
+
+function handleStart({ deviceId }) {
+  if (isProcessing) return { status: 'started' };
+  startPromise ??= (async () => {
+    try {
+      await startEngine(deviceId);
+      isProcessing = true;
+      if ((await loadSettings()).monitorByDefault) handleToggleMonitor({ enabled: true });
+      await broadcastToTabs(MessageType.TAB_ACTIVATED);
+      notifyState();
+      return { status: 'started' };
+    } catch (error) {
+      resetEngineState();
+      await closeOffscreenDocument();
+      return { status: 'error', error: error.message };
+    } finally {
+      startPromise = null;
+    }
+  })();
+  return startPromise;
 }
 
 async function handleStop() {
-  if (!isProcessing) return { status: 'not_running' };
-
-  try {
-    if (offscreenPort) {
-      offscreenPort.postMessage({ type: MessageType.OFFSCREEN_STOP });
-    }
-  } catch (e) {
-    // Offscreen may already be gone
+  if (startPromise) {
+    pendingStart?.reject(new Error('Start was cancelled.'));
+    await startPromise;
   }
-
-  isProcessing = false;
-  currentDeviceId = null;
+  resetEngineState();
+  // Closing the document releases the microphone
   await closeOffscreenDocument();
+  await broadcastToTabs(MessageType.TAB_DEACTIVATED);
+  notifyState();
   return { status: 'stopped' };
 }
 
-async function handleToggleMonitor(enabled) {
-  if (!isProcessing || !offscreenPort) {
-    return { status: 'not_running' };
-  }
-  try {
-    offscreenPort.postMessage({
-      type: MessageType.OFFSCREEN_TOGGLE_MONITOR,
-      enabled,
-    });
-    return { status: 'ok' };
-  } catch (error) {
-    return { status: 'error', error: error.message };
-  }
+function handleToggleMonitor({ enabled }) {
+  if (!isProcessing || !offscreenPort) return { status: 'not_running' };
+  offscreenPort.postMessage({ type: MessageType.OFFSCREEN_TOGGLE_MONITOR, enabled });
+  monitorEnabled = enabled;
+  return { status: 'ok' };
 }
 
-async function handleGetDevices() {
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const microphones = devices
-      .filter((d) => d.kind === 'audioinput')
-      .map((d) => ({ deviceId: d.deviceId, label: d.label || 'Default microphone' }));
-    return { status: 'ok', devices: microphones };
-  } catch (error) {
-    return { status: 'error', error: error.message };
-  }
-}
-
-async function handleGetState() {
-  return { status: isProcessing ? 'running' : 'stopped', deviceId: currentDeviceId };
-}
-
-function notifyPopup(type, data) {
-  chrome.runtime.sendMessage({ type, ...data }).catch(() => {});
-}
-
-// Chrome extension message listener (popup <-> background)
-chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
-  const { type } = message;
-
-  const handlers = {
-    [MessageType.START]: () => handleStart(message),
-    [MessageType.STOP]: () => handleStop(),
-    [MessageType.TOGGLE_MONITOR]: () => handleToggleMonitor(message.enabled),
-    [MessageType.GET_DEVICES]: () => handleGetDevices(),
-    [MessageType.GET_STATE]: () => handleGetState(),
+function handleGetState() {
+  return {
+    status: isProcessing ? 'running' : 'stopped',
+    deviceId: currentDeviceId,
+    monitorEnabled,
+    integrationTabs: isProcessing ? getActiveTabs() : [],
   };
+}
 
-  const handler = handlers[type];
-  if (handler) {
-    handler().then((result) => sendResponse(result));
-    return true;
+function handleIntegrationStart({ sessionId }, sender) {
+  if (!sender.tab || !isSupportedOrigin(sender.origin)) {
+    return { status: 'error', error: 'Origin not supported for integration' };
   }
+  addSession(sender.tab.id, sessionId);
+  notifyState();
+  return { status: 'ok' };
+}
 
-  sendResponse({ status: 'unknown_message' });
+function handleIntegrationStop({ sessionId }, sender) {
+  if (sender.tab) removeSession(sender.tab.id, sessionId);
+  notifyState();
+  return { status: 'ok' };
+}
+
+function handleIntegrationError({ payload }) {
+  notifyPopup({
+    type: MessageType.INTEGRATION_ERROR,
+    message: `Could not process this site's microphone: ${payload?.error || 'unknown error'}`,
+  });
+  return { status: 'ok' };
+}
+
+const handlers = {
+  [MessageType.START]: handleStart,
+  [MessageType.STOP]: handleStop,
+  [MessageType.TOGGLE_MONITOR]: handleToggleMonitor,
+  [MessageType.GET_STATE]: handleGetState,
+  [MessageType.INTEGRATION_START]: handleIntegrationStart,
+  [MessageType.INTEGRATION_STOP]: handleIntegrationStop,
+  [MessageType.INTEGRATION_ERROR]: handleIntegrationError,
+  // Content scripts ask on page load whether Keddy is already running
+  [MessageType.INTEGRATION_STATE]: () => ({ status: 'ok', active: isProcessing }),
+};
+
+// Not an async listener: Chrome only keeps sendResponse open for a literal `true`.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  const handler = handlers[message?.type];
+  if (!handler) return false;
+  Promise.resolve()
+    .then(() => handler(message, sender))
+    .catch((error) => ({ status: 'error', error: error.message }))
+    .then(sendResponse);
   return true;
 });
 
-// Offscreen document port connection (offscreen initiates this)
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name === 'offscreen-audio') {
-    setOffscreenPort(port);
+  if (port.name !== 'offscreen-audio') return;
+  offscreenPort = port;
 
-    port.onMessage.addListener((msg) => {
-      const { type } = msg;
-      switch (type) {
-        case MessageType.OFFSCREEN_READY:
-          isProcessing = true;
-          notifyPopup(MessageType.STATUS_CHANGE, { running: true });
-          break;
-        case MessageType.OFFSCREEN_STOPPED:
-          isProcessing = false;
-          currentDeviceId = null;
-          setOffscreenPort(null);
-          notifyPopup(MessageType.STATUS_CHANGE, { running: false });
-          break;
-        case MessageType.METER_UPDATE:
-          notifyPopup(MessageType.STATUS_CHANGE, {
-            running: true,
-            raw: msg.raw,
-            clean: msg.clean,
-          });
-          break;
-        case MessageType.ERROR:
-          notifyPopup(MessageType.ERROR, { message: msg.message });
-          break;
-        default:
-          break;
-      }
-    });
+  port.onMessage.addListener((msg) => {
+    if (port !== offscreenPort) return; // from a document we already closed
+    switch (msg.type) {
+      case MessageType.OFFSCREEN_READY:
+        pendingStart?.resolve();
+        break;
+      case MessageType.METER_UPDATE:
+        if (isProcessing) {
+          notifyState({ raw: msg.raw, clean: msg.clean, virtualMic: msg.virtualMic });
+        };
+        break;
+      case MessageType.ERROR:
+        if (pendingStart) {
+          pendingStart.reject(new Error(msg.message));
+        } else {
+          notifyPopup({ type: MessageType.ERROR, message: msg.message });
+        }
+        break;
+    }
+  });
 
-    port.onDisconnect.addListener(() => {
-      setOffscreenPort(null);
-      if (isProcessing) {
-        isProcessing = false;
-        currentDeviceId = null;
-        notifyPopup(MessageType.STATUS_CHANGE, { running: false });
-      }
-    });
-  }
+  port.onDisconnect.addListener(() => {
+    if (port !== offscreenPort) return;
+    offscreenPort = null;
+    if (pendingStart) {
+      pendingStart.reject(new Error('The audio engine closed unexpectedly.'));
+    } else if (isProcessing) {
+      handleStop();
+    }
+  });
+
+  port.postMessage({
+    type: MessageType.OFFSCREEN_START,
+    deviceId: currentDeviceId || undefined,
+  });
 });
 
-// Extension lifecycle
+chrome.tabs.onRemoved.addListener((tabId) => {
+  removeTab(tabId);
+  if (isProcessing) notifyState();
+});
+
+// Runs on install and on every update/reload, so keep the user's saved settings
 chrome.runtime.onInstalled.addListener(async () => {
-  try {
-    await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: DEFAULT_SETTINGS });
-  } catch (e) {
-    console.error('Failed to initialize settings:', e);
-  }
+  await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: await loadSettings() });
 });
 
-// Service worker suspend - reset in-memory state only; offscreen cleanup is explicit on STOP
-chrome.runtime.onSuspend.addListener(() => {
-  isProcessing = false;
-  currentDeviceId = null;
-  offscreenPort = null;
-  portReadyPromise = null;
-  portReadyResolve = null;
+chrome.runtime.onStartup.addListener(async () => {
+  const settings = await loadSettings();
+  if (!settings.startOnBrowserStart) return;
+  const result = await handleStart({ deviceId: settings.defaultDeviceId });
+  if (result.status !== 'started') console.warn('[Keddy] Automatic start failed:', result.error);
 });
